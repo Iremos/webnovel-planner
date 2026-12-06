@@ -108,3 +108,42 @@ def test_locked_match_by_base_name():
     cast = {"protagonist": _sheet("방통", gender="여성"), "antagonists": [], "supporting": []}
     out = run_code_checks(3, cast, {"locked_characters": {"방통 사원": {"gender": "남성"}}})
     assert not v(out, "LOCK-1").passed
+
+
+NAMES = ["방통", "채모", "감녕", "유종"]
+
+
+def _ch(ep, cut, last="전"):
+    return {"ep": ep, "scenes": [{"no": 1, "event_no": 1, "stage": "기", "summary": "s"}, {"no": 2, "event_no": 1, "stage": last, "summary": "s"}],
+            "cut_point": cut}
+
+
+def test_hook_needs_concrete_cut():
+    vague = {"events": [], "chapters": [_ch(1, "다음 화를 궁금하게 만드는 긴장감 고조 지점")]}
+    assert not v(run_code_checks(7, vague, {"names": NAMES}), "HOOK-1").passed
+    sharp = {"events": [], "chapters": [_ch(1, "기절한 방통이 깨어나 보니 채모가 내린 장수 전선 징집령이 손에 쥐어져 있음")]}
+    assert v(run_code_checks(7, sharp, {"names": NAMES}), "HOOK-1").passed
+
+
+def test_conc_flags_vague_beats():
+    acts = [{"name": a, "summary": ""} for a in ["발단", "전개", "위기", "절정", "결말"]]
+    beats = _beats(300)
+    for b in beats:
+        b["summary"] = "거대한 판이 움직이며 긴장감이 고조됨"
+    assert not v(run_code_checks(5, {"acts": acts, "beats": beats}, {"names": NAMES}), "CONC-1").passed
+    for b in beats:
+        b["summary"] = "채모가 유종을 후계로 세우려 방통을 협박함"
+    assert v(run_code_checks(5, {"acts": acts, "beats": beats}, {"names": NAMES}), "CONC-1").passed
+
+
+def test_conc_counts_faction_as_named():
+    parts = {"parts": [{"title": "p", "summary": "", "subparts": [{"title": "sp", "summary": "", "episodes": [
+        {"subtitle": "a", "summary": "유비 세력이 신야에 들어옴", "start_ep": 1, "end_ep": 3},
+        {"subtitle": "b", "summary": "조조군이 완성을 공격함", "start_ep": 4, "end_ep": 6}]}]}]}
+    assert v(run_code_checks(6, parts, {"names": []}), "CONC-1").passed
+
+
+def test_pay_rule_is_llm_judged_on_stages_6_7():
+    from planner.rules import RULES_BY_ID, rules_for
+    assert RULES_BY_ID["PAY-1"].check == "llm"
+    assert "PAY-1" in [r.id for r in rules_for(6, "llm")] and "PAY-1" in [r.id for r in rules_for(7, "llm")]

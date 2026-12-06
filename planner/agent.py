@@ -92,9 +92,22 @@ def locked_characters(bible: dict) -> dict[str, dict]:
     return out
 
 
+def known_names(bible: dict) -> list[str]:
+    """작가 시트·인물 설계에 나온 인물 이름 (CONC-1·HOOK-1 이 '이름 있는 인물'을 찾을 때 쓴다)."""
+    raw = [c.get("name", "") for c in (bible.get("imported") or {}).get("characters", [])]
+    cast = bible.get("cast") or {}
+    raw += [s.get("name", "") for s in [cast.get("protagonist") or {}, *cast.get("antagonists", []), *cast.get("supporting", [])]]
+    out = set()
+    for n in raw:
+        for part in n.split():
+            if len(part) >= 2:
+                out.add(part)
+    return sorted(out)
+
+
 def check_context(bible: dict) -> dict:
     return {"target_episodes": bible["settings"].get("target_episodes", 300),
-            "locked_characters": locked_characters(bible)}
+            "locked_characters": locked_characters(bible), "names": known_names(bible)}
 
 
 # ------------------------------------------------------------------ LLM 판정

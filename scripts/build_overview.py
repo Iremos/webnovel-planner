@@ -6,10 +6,18 @@
 from __future__ import annotations
 
 import json
+import sys
 from html import escape
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from planner.agent import check_context  # noqa: E402
+from planner.rules import RULES, run_code_checks  # noqa: E402
+
+N_CODE = sum(r.check == "code" for r in RULES)
+N_LLM = sum(r.check == "llm" for r in RULES)
 EX = ROOT / "examples"
 OUT = ROOT / "docs" / "overview.html"
 
@@ -111,7 +119,7 @@ def flow_svg() -> str:
     boxes = [
         ("imp", 10, "기존 자료 가져오기", "hwp·txt → 시트는 규칙 파싱", "accent-soft"),
         ("prop", 235, "제안 생성", "스키마 출력 · 선택지와 근거", "box"),
-        ("check", 460, "규칙 검수", "코드 10 + LLM 판정 6", "box"),
+        ("check", 460, "규칙 검수", f"코드 {N_CODE} + LLM 판정 {N_LLM}", "box"),
         ("pick", 685, "작가 선택·수정·잠금", "다시 요청 · 취향 메모리", "box"),
         ("bible", 910, "스토리 바이블", "버전 기록 · 잠긴 칸", "accent"),
     ]
@@ -429,12 +437,48 @@ def xcurve(bible) -> dict:
     return {"rows": rows, "pts": pts, "c": c}
 
 
-def words(bible, keys=("selling_point", "logline", "synopsis", "structure")) -> dict:
+def words(bible, keys=("selling_point", "logline", "synopsis", "structure"), ws=("백성", "위민", "군주", "충의", "복수", "교차")) -> dict:
     t = json.dumps({k: bible.get(k) for k in keys}, ensure_ascii=False)
-    return {w: t.count(w) for w in ("백성", "위민", "군주", "충의", "복수", "교차")}
+    return {w: t.count(w) for w in ws}
 
 
-def section_d(bible, demo, prev=None) -> str:
+KEEP_WORDS = ("채부인", "유종", "유기", "유비", "감녕", "전선")
+
+
+def _zg(b):
+    return next((a for a in b["cast"]["antagonists"] if base(a["name"]) == "제갈량"), {"webnovel": {"growth_arc": "-"}})
+
+
+def _recheck(d, stage, key, rid):
+    v = [x for x in run_code_checks(stage, d["bible"][key], check_context(d["bible"])) if x.rule_id == rid]
+    return ("통과 · " if v[0].passed else "실패 · ") + v[0].reason if v else "-"
+
+
+def _stage1(d):
+    s1 = d["stats"]["stages"]["1"]
+    return f'{s1.get("chosen", 1)}안 ({s1.get("picked_by", "자동(위반 최소)")}): {d["bible"]["selling_point"]["headline"]}'
+
+
+RUN_ROWS = [
+    ("1단계 셀링포인트", _stage1),
+    ("작가 필수 설정", lambda d: " / ".join(d["bible"]["settings"].get("must_keep") or []) or "없음"),
+    ("로그라인", lambda d: d["bible"]["logline"]["logline"]),
+    ("방통 성장 곡선", lambda d: d["bible"]["cast"]["protagonist"]["webnovel"]["growth_arc"]),
+    ("제갈량 성장 곡선", lambda d: _zg(d["bible"])["webnovel"]["growth_arc"]),
+    ("15단계 장: 방통 공적 / 사적", lambda d: "{bt_pub} / {bt_pri}".format(**xcurve(d["bible"])["c"])),
+    ("15단계 장: 제갈량 충의 / 복수 (등장)", lambda d: "{zg_pub} / {zg_pri} ({zg_in})".format(**xcurve(d["bible"])["c"])),
+    ("X자 판정", lambda d: xcurve(d["bible"])["c"]["verdict"]),
+    ("1·2·4·5단계 낱말 수", lambda d: " · ".join(f"{k} {v}" for k, v in words(d["bible"]).items())),
+    ("필수 설정 낱말 (5~7단계)", lambda d: " · ".join(f"{k} {v}" for k, v in words(d["bible"], ("structure", "parts", "opening"), KEEP_WORDS).items())),
+    ("HOOK-1 (1~6화 끊기)", lambda d: _recheck(d, 7, "opening", "HOOK-1")),
+    ("CONC-1 (에피소드 요약)", lambda d: _recheck(d, 6, "parts", "CONC-1")),
+    ("1화 끊는 지점", lambda d: d["bible"]["opening"]["chapters"][0].get("cut_point", "-")),
+    ("규칙 위반 (첫 제안 → 최종 / 검사 수)", lambda d: "{ff} → {lf} / {lt}".format(**totals(d["stats"]))),
+    ("시간 · 토큰", lambda d: "{sec}초 · {inp:,} / {out:,}".format(**totals(d["stats"]))),
+]
+
+
+def section_d(bible, demo, runs=None) -> str:
     beats = bible["structure"]["beats"]
     cast = bible["cast"]
     zg = next(a for a in cast["antagonists"] if base(a["name"]) == "제갈량")
@@ -507,27 +551,14 @@ def section_d(bible, demo, prev=None) -> str:
                + ("앞쪽에서 충의, 뒤쪽에서 복수로 넘어갑니다." if c["zg_turn"] else "충의에서 출발해 복수로 넘어가는 흐름은 보이지 않습니다."))
 
     compare = ""
-    if prev is not None:
-        pb, pd = prev["bible"], prev
-        pc = xcurve(pb)["c"]
-        ps1 = pd["stats"]["stages"]["1"]
-        pchosen = pb["selling_point"]["headline"]
-        pzg = next(a for a in pb["cast"]["antagonists"] if base(a["name"]) == "제갈량")
-        pw_, cw_ = words(pb), words(bible)
-        rows_c = [
-            ("1단계 셀링포인트", f'{ps1.get("chosen", 1)}안 ({ps1.get("picked_by", "자동(위반 최소)")}): {pchosen}', f'{chosen_i + 1}안 ({picked_by}): {bible["selling_point"]["headline"]}'),
-            ("로그라인", pb["logline"]["logline"], bible["logline"]["logline"]),
-            ("방통 성장 곡선", pb["cast"]["protagonist"]["webnovel"]["growth_arc"], bt["webnovel"]["growth_arc"]),
-            ("제갈량 성장 곡선", pzg["webnovel"]["growth_arc"], zg["webnovel"]["growth_arc"]),
-            ("15단계 장: 방통 공적 / 사적", f'{pc["bt_pub"]} / {pc["bt_pri"]}', f'{c["bt_pub"]} / {c["bt_pri"]}'),
-            ("15단계 장: 제갈량 충의 / 복수 (등장)", f'{pc["zg_pub"]} / {pc["zg_pri"]} ({pc["zg_in"]})', f'{c["zg_pub"]} / {c["zg_pri"]} ({c["zg_in"]})'),
-            ("판정", pc["verdict"], c["verdict"]),
-            ("1·2·4·5단계 결과에 나온 낱말 수", " · ".join(f"{k} {v}" for k, v in pw_.items()), " · ".join(f"{k} {v}" for k, v in cw_.items())),
-        ]
-        trs = "".join(f"<tr><th>{e(a)}</th><td>{e(b)}</td><td>{e(c_)}</td></tr>" for a, b, c_ in rows_c)
-        compare = f"""<div class="card"><h3>이전 기록(자동 선택) vs 이번 기록(1단계 X자 안 지정)</h3>
-<table class="cmp"><thead><tr><th></th><th>이전 · examples/demo_auto_pick.json</th><th>이번 · examples/demo_project.json</th></tr></thead><tbody>{trs}</tbody></table>
-<p class="note">두 기록은 같은 자료·같은 아이디어·같은 설정(gemini-3.5-flash-lite, 생각 수준 high)이고, 다른 점은 1단계에서 어느 안을 골랐는지뿐입니다. 2단계부터는 모델이 새로 제안했습니다.</p></div>"""
+    if runs:
+        cols = [(lab, path, d) for lab, path, d in runs]
+        head = "".join(f"<th>{e(lab)} · {e(path)}</th>" for lab, path, _ in cols)
+        table_rows = [(name, [fn(d) for _, _, d in cols]) for name, fn in RUN_ROWS]
+        trs = "".join("<tr><th>" + e(n) + "</th>" + "".join(f"<td>{e(v)}</td>" for v in vals) + "</tr>" for n, vals in table_rows)
+        compare = f"""<div class="card"><h3>기록 비교 (같은 자료·아이디어·모델, 생각 수준 high)</h3>
+<table class="cmp"><thead><tr><th></th>{head}</tr></thead><tbody>{trs}</tbody></table>
+<p class="note">HOOK-1·CONC-1 줄은 지금 코드 규칙으로 각 기록을 다시 검사한 값입니다(이전 두 기록은 이 규칙 없이 만들어졌습니다). '필수 설정 낱말'은 5~7단계 결과(15단계 장·파트·초반 6화)에 그 낱말이 몇 번 나오는지 센 것입니다.</p></div>"""
 
     return f"""
 <section id="d"><h2><span class="tag">D</span> X자 성장 곡선: 의도 vs 실제 결과</h2>
@@ -546,7 +577,7 @@ def section_d(bible, demo, prev=None) -> str:
 <ol class="why">
 <li><b>셀링포인트 3안</b>{e(reused)}<ul class="opts">{opts}</ul></li>
 <li><b>작가가 잠근 제갈량 컨셉 한줄</b>: “{e(zg["concept_line"])}” 잠긴 칸은 고칠 수 없습니다.</li>
-<li><b>X자 방향을 검사하는 규칙은 없습니다.</b> 규칙 16개는 형식(결말 없음, 회차 비례, 끊는 지점 등)을 보고, 작가 구상이 결과에 남았는지는 보지 않습니다.</li>
+<li><b>X자 방향을 검사하는 규칙은 없습니다.</b> 규칙 {len(RULES)}개는 형식과 구체성(결말 없음, 회차 비례, 끊는 지점, 막연한 요약 등)을 보고, 작가 구상이 결과에 남았는지는 보지 않습니다.</li>
 </ol></div>
 </div>
 {compare}
@@ -610,7 +641,9 @@ def main() -> None:
     thinking = [(lvl, totals(load(f"eval_thinking_{lvl}.json")[0])) for lvl in ("minimal", "low", "high")]
     thinking.append(("high (최종 예시)", totals(demo["stats"])))
     ideas = load("eval_ideas.json")
-    prev = load("demo_auto_pick.json") if (EX / "demo_auto_pick.json").exists() else None
+    runs = [(lab, f, load(f)) for lab, f in [("자동 선택", "demo_auto_pick.json"), ("1단계 X자 지정", "demo_x_pick.json")] if (EX / f).exists()]
+    if runs:
+        runs.append(("이번", "demo_project.json", demo))
     title = bible["settings"]["title"]
     html = f"""<!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -623,7 +656,7 @@ def main() -> None:
 {section_a(demo, thinking, ideas)}
 {section_b(bible)}
 {section_c(bible)}
-{section_d(bible, demo, prev)}
+{section_d(bible, demo, runs)}
 <footer>예시 작품: 「{e(title)}」 · 모델 gemini-3.5-flash-lite · 생성: scripts/build_overview.py</footer>
 </div></body></html>"""
     OUT.parent.mkdir(parents=True, exist_ok=True)

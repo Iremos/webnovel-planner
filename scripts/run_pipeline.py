@@ -4,6 +4,7 @@
 - 예시 결과 만들기:   python scripts/run_pipeline.py --folder "자료폴더" --title ... --record
 - 평가:              python scripts/run_pipeline.py --ideas examples/ideas.json --eval
 - 작가 선택 지정:     --pick 1=2 (1단계는 2안을 고른 것으로 확정. 지정하지 않은 단계는 위반이 가장 적은 안)
+- 작가 필수 설정:     --must-keep "초반 위기는 …" (여러 번)
 - 이전 제안 재사용:   --reuse-from examples/demo_auto_pick.json --reuse-stages 1 (그 단계는 모델을 다시 부르지 않고 이전 제안을 그대로 씀)
 --record 는 결과를 examples/demo_project.json(웹의 '예시 보기')과 examples/mock/*.json(키 없는 테스트용)으로 저장한다.
 """
@@ -104,6 +105,8 @@ def main() -> None:
     ap.add_argument("--out", type=Path, default=ROOT / "examples" / "eval_results.json")
     ap.add_argument("--pick", action="append", default=[], metavar="단계=안",
                     help="작가가 고른 안을 지정 (예: --pick 1=2). 여러 번 쓸 수 있음")
+    ap.add_argument("--must-keep", action="append", default=[], metavar="설정",
+                    help="작가가 꼭 지키고 싶은 설정 (작품 설정의 must_keep). 여러 번 쓸 수 있음")
     ap.add_argument("--reuse-from", type=Path, help="이전 기록(demo_project.json 형식)에서 제안을 가져옴")
     ap.add_argument("--reuse-stages", default="", help="--reuse-from 에서 가져올 단계 (예: 1 또는 1,2)")
     args = ap.parse_args()
@@ -121,7 +124,7 @@ def main() -> None:
             results.append(run(store, idea, None, False))
     else:
         settings = {"title": args.title, "genre": args.genre, "platform": "네이버 시리즈",
-                    "target_episodes": args.episodes, "idea": args.idea or "작가 자료 참고", "must_keep": [], "avoid": []}
+                    "target_episodes": args.episodes, "idea": args.idea or "작가 자료 참고", "must_keep": args.must_keep, "avoid": []}
         results.append(run(store, settings, args.folder, args.record, picks, reused))
     args.out.write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps(results, ensure_ascii=False, indent=1))

@@ -15,6 +15,7 @@ from .schemas import BEAT_NAMES, RuleVerdict
 NOTION = "노션 「웹소설 스토리 구조」"
 SHEET = "캐릭터 시트 양식"
 OPENING = "블로그 「도입부 설계」"
+SERIAL = "웹소설 연재 관행 (클리프행어·사이다)"
 
 
 @dataclass(frozen=True)
@@ -43,6 +44,9 @@ RULES: list[RuleCard] = [
     RuleCard("CHR-3", (3,), "반동인물은 주인공과 양립할 수 없는 항목을 하나 이상 가지며, 대립형과 거울형 두 안이 있다", "llm", SHEET),
     RuleCard("LOCK-1", (3,), "작가가 쓰거나 잠근 칸은 바꾸지 않는다", "code", "프로젝트 원칙"),
     RuleCard("CONS-1", (4, 5, 6, 7), "앞 단계에서 정한 결정(셀링포인트, 로그라인, 인물, 시놉시스)과 모순되지 않는다", "llm", "프로젝트 원칙"),
+    RuleCard("HOOK-1", (7,), "매 화의 끊는 지점은 이름 있는 인물이 등장하는 구체적 사건(누가 무엇을 하거나 무엇이 드러남)이다. '긴장감 고조', '궁금증 유발', '서막' 같은 막연한 말로 끊지 않는다", "code", SERIAL),
+    RuleCard("CONC-1", (5, 6, 7), "장·에피소드·장면 요약은 누가 누구에게 무엇을 하는지 구체적으로 쓴다. 15단계 장과 에피소드 요약에는 이름 있는 인물이 나오고, '암투 속에서', '위기감', '거대한 판' 같은 막연한 말로 때우는 요약은 전체의 20%를 넘지 않는다", "code", SERIAL),
+    RuleCard("PAY-1", (6, 7), "에피소드(3화)마다 끝에 구체적인 보상이나 사이다가 있다: 누가 무엇을 얻거나, 누가 어떻게 당하는지가 드러난다. 1~6화 안에 사이다가 두 번 이상 있다", "llm", SERIAL),
     RuleCard("NO-PROSE", (1, 2, 3, 4, 5, 6, 7), "대사나 서술 문장(본문)을 쓰지 않는다. 장면은 한 줄 요약까지만", "code", "프로젝트 원칙"),
 ]
 RULES_BY_ID = {r.id: r for r in RULES}
@@ -70,6 +74,30 @@ def _strings(obj: Any, path: str = ""):
             yield from _strings(v, f"{path}[{i}]")
     elif isinstance(obj, str):
         yield path, obj
+
+
+# 기획 요약을 막연하게 만드는 말. 들어가도 되지만, 이것만으로 사건을 대신하면 안 된다.
+VAGUE = ["긴장감", "위기감", "궁금증", "궁금하게", "호기심", "기대감", "기대하게", "서막", "본격적", "거대한 판", "암투 속",
+         "음모 속", "혼란 속", "격랑", "전조", "기미", "모든 것을 잃", "새로운 위협", "운명의", "소용돌이"]
+FACTION = re.compile(r"([가-힣]{2,3})\s?(?:세력|군(?=[이은을의과와에도]|\s|$))")  # "유비 세력", "조조군이"
+
+
+def _vague(s: str) -> list[str]:
+    return [w for w in VAGUE if w in s]
+
+
+def _named(s: str, names: list[str]) -> bool:
+    return any(n in s for n in names) or bool(FACTION.search(s))
+
+
+def _vague_items(items: list[tuple[str, str]], names: list[str], need_name: bool) -> list[str]:
+    """막연한 요약: 막연한 말이 있는데 이름 있는 인물이 없거나, (need_name 이면) 인물 이름이 아예 없다."""
+    bad = []
+    for label, s in items:
+        named = _named(s, names)
+        if (_vague(s) and not named) or (need_name and not named):
+            bad.append(label)
+    return bad
 
 
 DIALOGUE = re.compile(r"[“”「」『』]|\"[^\"]{2,}\"")
@@ -129,7 +157,17 @@ def check_structure(stage: int, data: dict, ctx: dict) -> list[RuleVerdict]:
         if b["end_ep"] > n:
             issues.append(f"{b['name']}: 목표 {n}화를 넘김")
     out.append(_v("BEAT-1", not issues, "; ".join(issues[:5]) if issues else f"15장 모두 {n}화 비율에 맞음"))
+    items = [(b["name"], b.get("summary", "") + " " + (b.get("antagonist_role") or "")) for b in beats]
+    out.append(_concrete(items, ctx.get("names", []), "장"))
     return out
+
+
+def _concrete(items: list[tuple[str, str]], names: list[str], unit: str, need_name: bool = True) -> RuleVerdict:
+    bad = _vague_items(items, names, need_name)
+    limit = len(items) * 0.2
+    reason = (f"막연한 {unit} 요약 {len(bad)}/{len(items)}개 (20% 이하면 통과)"
+              + (": " + ", ".join(bad[:6]) + " — 누가 누구에게 무엇을 하는지로 바꾸세요" if bad else ""))
+    return _v("CONC-1", len(bad) <= limit, reason)
 
 
 def check_parts(stage: int, data: dict, ctx: dict) -> list[RuleVerdict]:
@@ -139,7 +177,9 @@ def check_parts(stage: int, data: dict, ctx: dict) -> list[RuleVerdict]:
             if len(sp.get("episodes", [])) != 2:
                 odd.append(f"'{sp['title']}' 에피소드 {len(sp.get('episodes', []))}개")
     reason = "모든 세부파트가 에피소드 2개" if not odd else "기본 구성과 다름: " + "; ".join(odd[:4]) + " (의도라면 이유를 적어두세요)"
-    return [_v("EP-1", not odd, reason)]
+    items = [(f"{e.get('start_ep')}~{e.get('end_ep')}화 {e.get('subtitle', '')}", e.get("summary", ""))
+             for p in data.get("parts", []) for sp in p.get("subparts", []) for e in sp.get("episodes", [])]
+    return [_v("EP-1", not odd, reason), _concrete(items, ctx.get("names", []), "에피소드")]
 
 
 def check_opening(stage: int, data: dict, ctx: dict) -> list[RuleVerdict]:
@@ -163,6 +203,21 @@ def check_opening(stage: int, data: dict, ctx: dict) -> list[RuleVerdict]:
     total = sum(counts)
     ok = not bad and 16 <= total <= 18
     out.append(_v("SCENE-1", ok, f"장면 합계 {total}개" + (f"; {', '.join(bad)}" if bad else "")))
+
+    names = ctx.get("names", [])
+    weak = []
+    for ch in chapters:
+        c = ch.get("cut_point", "")
+        why = []
+        if not _named(c, names):
+            why.append("이름 있는 인물 없음")
+        if _vague(c) and not _named(c, names):
+            why.append("막연한 말: " + ", ".join(_vague(c)))
+        if why:
+            weak.append(f"{ch['ep']}화({'; '.join(why)})")
+    out.append(_v("HOOK-1", not weak, "모든 화가 구체적 사건에서 끊김" if not weak else "막연한 끊기: " + " / ".join(weak)))
+    scenes = [(f"{ch['ep']}화 장면 {sc.get('no')}", sc.get("summary", "")) for ch in chapters for sc in ch.get("scenes", [])]
+    out.append(_concrete(scenes, names, "장면", need_name=False))
     return out
 
 
