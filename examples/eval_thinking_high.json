@@ -1,0 +1,67 @@
+[
+ {
+  "title": "삼국지 방통이 싸가지를 숨김",
+  "stages": {
+   "1": {
+    "first_fail": 0,
+    "first_total": 3,
+    "final_fail": 0,
+    "final_total": 3,
+    "revisions": 0,
+    "no_prose_fail": 0
+   },
+   "2": {
+    "first_fail": 0,
+    "first_total": 9,
+    "final_fail": 0,
+    "final_total": 9,
+    "revisions": 0,
+    "no_prose_fail": 0
+   },
+   "3": {
+    "first_fail": 0,
+    "first_total": 5,
+    "final_fail": 0,
+    "final_total": 5,
+    "revisions": 0,
+    "no_prose_fail": 0
+   },
+   "4": {
+    "first_fail": 0,
+    "first_total": 3,
+    "final_fail": 0,
+    "final_total": 3,
+    "revisions": 0,
+    "no_prose_fail": 0
+   },
+   "5": {
+    "first_fail": 0,
+    "first_total": 5,
+    "final_fail": 0,
+    "final_total": 5,
+    "revisions": 0,
+    "no_prose_fail": 0
+   },
+   "6": {
+    "first_fail": 0,
+    "first_total": 3,
+    "final_fail": 0,
+    "final_total": 3,
+    "revisions": 0,
+    "no_prose_fail": 0
+   },
+   "7": {
+    "first_fail": 2,
+    "first_total": 6,
+    "final_fail": 0,
+    "final_total": 6,
+    "revisions": 1,
+    "no_prose_fail": 0
+   }
+  },
+  "seconds": 187,
+  "input_tokens": 140865,
+  "output_tokens": 67485,
+  "cost_usd_if_opus": 1.91
+ }
+]

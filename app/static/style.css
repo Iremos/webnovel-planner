@@ -1,0 +1,54 @@
+:root { --ink:#1d1d1f; --muted:#6b6b70; --line:#e3e3e8; --bg:#fafafa; --accent:#00a868; --warn:#c98a00; --fail:#d93b3b; --lock:#4a5bd6; }
+* { box-sizing: border-box; }
+body { margin:0; font: 14px/1.6 "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; color:var(--ink); background:var(--bg); }
+header { display:flex; justify-content:space-between; align-items:center; padding:12px 20px; background:#fff; border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5; }
+.brand { font-weight:700; font-size:16px; }
+.tag { font-size:12px; font-weight:500; color:var(--accent); border:1px solid var(--accent); border-radius:99px; padding:1px 8px; margin-left:6px; }
+.head-actions { display:flex; gap:8px; }
+button { background:var(--ink); color:#fff; border:0; border-radius:8px; padding:7px 14px; cursor:pointer; font:inherit; }
+button.ghost { background:#fff; color:var(--ink); border:1px solid var(--line); }
+button:disabled { opacity:.4; cursor:default; }
+select, input, textarea { font:inherit; border:1px solid var(--line); border-radius:8px; padding:6px 8px; width:100%; }
+.head-actions select { width:220px; }
+main { display:grid; grid-template-columns: 200px 1fr 300px; gap:16px; padding:16px 20px; }
+nav .st { display:block; width:100%; text-align:left; background:#fff; color:var(--ink); border:1px solid var(--line); margin-bottom:6px; }
+nav .st.on { border-color:var(--ink); font-weight:700; }
+nav .st .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--line); margin-right:8px; }
+nav .st.done .dot { background:var(--accent); }
+nav .st.pending .dot { background:var(--warn); }
+section#panel { min-width:0; }
+.empty { color:var(--muted); padding:60px 20px; text-align:center; background:#fff; border:1px dashed var(--line); border-radius:12px; }
+.card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:12px; }
+.card h3 { margin:0 0 8px; font-size:15px; }
+.row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.options { display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap:12px; }
+.muted { color:var(--muted); font-size:12.5px; }
+.badges { display:flex; flex-wrap:wrap; gap:4px; margin:8px 0; }
+.badge { font-size:11.5px; border-radius:6px; padding:1px 7px; border:1px solid; cursor:help; }
+.badge.pass { color:var(--accent); border-color:var(--accent); }
+.badge.warn { color:var(--warn); border-color:var(--warn); }
+.badge.fail { color:var(--fail); border-color:var(--fail); }
+.reasons { font-size:12.5px; margin:4px 0 8px; padding-left:18px; }
+.reasons li.fail { color:var(--fail); } .reasons li.warn { color:var(--warn); }
+.tree { font-size:13.5px; }
+.tree .k { color:var(--muted); font-size:12px; margin-top:6px; }
+.tree .v { white-space:pre-wrap; padding:2px 6px; border-radius:6px; }
+.tree .v.edit:hover { background:#f2f4ff; cursor:text; }
+.tree .v.locked { border-left:3px solid var(--lock); background:#f5f6ff; }
+.tree .group { border-left:2px solid var(--line); padding-left:10px; margin:4px 0; }
+.tree details > summary { cursor:pointer; font-weight:600; margin-top:6px; }
+.lockbtn { font-size:11px; color:var(--lock); cursor:pointer; margin-left:6px; user-select:none; }
+aside h4 { margin:8px 0 4px; }
+aside textarea { margin-bottom:6px; }
+#editLog { font-size:12.5px; margin-top:8px; }
+#editLog .step { color:var(--muted); }
+.versions { font-size:12px; color:var(--muted); padding-left:18px; max-height:300px; overflow:auto; }
+dialog { border:1px solid var(--line); border-radius:12px; width:440px; }
+dialog label { display:block; margin:8px 0; }
+dialog menu { display:flex; justify-content:flex-end; gap:8px; padding:0; }
+#busy { position:fixed; inset:0; background:rgba(255,255,255,.7); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; z-index:10; }
+#busy[hidden] { display:none; }
+.spinner { width:32px; height:32px; border:3px solid var(--line); border-top-color:var(--ink); border-radius:50%; animation:spin 1s linear infinite; }
+@keyframes spin { to { transform:rotate(360deg); } }
+.facts li { margin-bottom:4px; } .facts .ev { color:var(--muted); font-size:12px; }
+.readonly-note { background:#fff8e6; border:1px solid #f0d58a; border-radius:8px; padding:6px 10px; font-size:12.5px; margin-bottom:10px; }

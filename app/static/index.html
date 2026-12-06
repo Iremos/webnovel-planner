@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>웹소설 기획 초안 에이전트</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <div class="brand">웹소설 기획 초안 에이전트 <span class="tag">본문은 쓰지 않습니다</span></div>
+  <div class="head-actions">
+    <select id="projectSel"></select>
+    <button id="newBtn">새 작품</button>
+    <button id="demoBtn" class="ghost">예시 보기 (키 없이)</button>
+    <button id="keyBtn" class="ghost">키 설정</button>
+  </div>
+</header>
+
+<dialog id="keyDlg">
+  <form method="dialog">
+    <h3>API 키 (BYOK)</h3>
+    <p class="muted">키는 이 브라우저 탭에만 보관되고, 요청마다 서버로 보내져 그 요청 동안만 쓰입니다. 서버는 키를 저장하거나 기록하지 않습니다. 불안하면 저장소를 받아 로컬에서 실행하세요.</p>
+    <label>모델 <select id="provider"><option value="claude">Claude (Opus 5.5)</option><option value="gemini">Gemini (3.5 Flash-Lite)</option></select></label>
+    <label>키 <input id="apiKey" type="password" placeholder="sk-ant-... 또는 Gemini 키" autocomplete="off"></label>
+    <menu><button value="cancel" class="ghost">닫기</button><button id="keySave" value="ok">저장</button></menu>
+  </form>
+</dialog>
+
+<dialog id="newDlg">
+  <form method="dialog" id="newForm">
+    <h3>새 작품</h3>
+    <label>가제 <input name="title" required></label>
+    <label>장르 <input name="genre" placeholder="대체역사, 현대 판타지..." required></label>
+    <label>목표 회차 <input name="target_episodes" type="number" value="300"></label>
+    <label>아이디어 메모 <textarea name="idea" rows="5" required></textarea></label>
+    <menu><button value="cancel" class="ghost">닫기</button><button value="ok">만들기</button></menu>
+  </form>
+</dialog>
+
+<main>
+  <nav id="stages"></nav>
+  <section id="panel"><div class="empty">오른쪽 위에서 작품을 고르거나, <b>예시 보기</b>를 눌러 미리 돌려둔 결과를 보세요.</div></section>
+  <aside id="side">
+    <h4>수정 요청 에이전트</h4>
+    <p class="muted">예: "채모를 더 입체적으로", "기폭제를 10화 안으로 당겨줘". 잠긴 칸은 바꾸지 않습니다.</p>
+    <textarea id="editReq" rows="3"></textarea>
+    <button id="editBtn">요청</button>
+    <div id="editLog"></div>
+    <h4>버전 기록</h4>
+    <ol id="versions" class="versions"></ol>
+  </aside>
+</main>
+<div id="busy" hidden><div class="spinner"></div><div id="busyText">생각 중...</div></div>
+<script src="/static/app.js"></script>
+</body>
+</html>
