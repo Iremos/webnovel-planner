@@ -146,3 +146,11 @@ dialog menu { display:flex; justify-content:flex-end; gap:8px; padding:0; }
   #work { grid-template-columns:1fr; grid-template-rows:55vh auto; }
   .brand .tag, .head-actions select { display:none; }
 }
+.note-public { background:#fff7e0; border:1px solid #f2d68a; border-radius:8px; padding:8px 12px; font-size:13px; }
+.head-right { display:flex; gap:8px; align-items:center; flex:none; }
+#startForm label .small { display:block; margin-top:2px; }
+
+/* 정적 재생 데모: 서버가 필요한 칸은 숨긴다 */
+.static-only { display: none; }
+body.static .live-only { display: none !important; }
+body.static .static-only { display: block; }

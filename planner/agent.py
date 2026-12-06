@@ -132,6 +132,8 @@ def llm_judge(stage: int, options: list[dict], context: dict) -> list[list[RuleV
     cards = rules_for(stage, "llm")
     if not cards:
         return [[] for _ in options]
+    if llm.is_mock() and not (llm.MOCK_DIR / f"judge_{stage}.json").exists():
+        return [[] for _ in options]  # 목 모드에 저장된 판정이 없으면 코드 규칙만으로 검수
     user = (f"## 규칙\n" + "\n".join(f"- {c.id}: {c.text}" for c in cards)
             + f"\n\n## 앞 단계까지의 결정\n{_dump(context)}"
             + f"\n\n## 검수할 제안 ({len(options)}안)\n{_dump(options)}"

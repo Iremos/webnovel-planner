@@ -12,15 +12,44 @@ let S = { pid: null, bible: null, pending: {}, comp: null, focus: "", history: [
 
 // ---------------------------------------------------------------- 서버
 
-function keyHeaders() {
-  const h = { "Content-Type": "application/json" };
+// 공개 데모(허깅페이스 Space)에서 내 작품만 보이도록 브라우저 탭마다 세션 ID 를 하나 만든다 (sessionStorage).
+function sessionId() {
+  let v = sessionStorage.getItem("session");
+  if (!/^[0-9a-f]{32}$/.test(v || "")) {
+    v = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+    sessionStorage.setItem("session", v);
+  }
+  return v;
+}
+
+function keyHeaders(json = true) {
+  const h = { "X-Session": sessionId() };
+  if (json) h["Content-Type"] = "application/json";
   const p = sessionStorage.getItem("provider"), k = sessionStorage.getItem("apiKey");
   if (p) h["X-LLM-Provider"] = p;
   if (k) h["X-LLM-Key"] = k;
   return h;
 }
 
+// 정적 재생 데모(허깅페이스 Static Space, 서버 없음): index.html 이 window.STATIC_DEMO 를 켜면
+// 예시 작품·예시 대화만 JSON 파일에서 읽고, 나머지 기능은 쓰지 않는다.
+const STATIC = !!window.STATIC_DEMO;
+const STATIC_FILES = { "/api/demo": "data/demo_project.json", "/api/demo_session": "data/demo_session.json" };
+const GITHUB = "https://github.com/Iremos/webnovel-planner";
+const TRY_SELF = STATIC ? `직접 해 보려면 <a href="${GITHUB}#빠르게-써-보기" target="_blank" rel="noopener">GitHub에서 받아</a> 내 키로 로컬에서 실행하세요.`
+  : "직접 해 보려면 <b>새 작품</b>을 누르세요 (키 설정 필요).";
+
+async function staticApi(method, url) {
+  if (url === "/api/config") return { static: true };
+  if (url === "/api/projects" && method === "GET") return [];
+  if (!STATIC_FILES[url]) throw new Error("정적 데모에서는 예시 대화와 예시 작품만 볼 수 있습니다.");
+  const r = await fetch(STATIC_FILES[url]);
+  if (!r.ok) throw new Error(r.statusText);
+  return r.json();
+}
+
 async function api(method, url, body) {
+  if (STATIC) return staticApi(method, url);
   const r = await fetch(url, { method, headers: keyHeaders(), body: body ? JSON.stringify(body) : undefined });
   if (!r.ok) {
     let msg = r.statusText;
@@ -343,7 +372,7 @@ function setFocus(f, announce = true) {
   S.focus = S.focus === f ? "" : f;
   renderBoard();
   updateFocusChip();
-  if (S.replay || !S.focus || !announce) return;
+  if (S.replay || S.readonly || !S.focus || !announce) return;
   const label = focusLabel(S.focus);
   addMsg("author", `<span class="muted">보드에서 누름 ·</span> ${esc(label)}`, "click");
   S.history.push({ role: "author", text: `${label}을(를) 눌렀습니다` });
@@ -370,19 +399,36 @@ function updateFocusChip() {
 // ---------------------------------------------------------------- 작품 열기·만들기
 
 async function openProject(pid) {
+  if (pid === DEMO_ID) return openDemo();
   stopReplay();
-  S = { ...S, pid, bible: null, pending: {}, comp: null, focus: "", history: [] };
-  localStorage.setItem("pid", pid);
-  $("#start").hidden = true; $("#work").hidden = false;
+  S = { ...S, pid, bible: null, pending: {}, comp: null, focus: "", history: [], readonly: false };
+  sessionStorage.setItem("pid", pid);
+  $("#start").hidden = true; $("#work").hidden = false; $("#uploadBtn").hidden = false;
   $("#log").innerHTML = ""; setComposer(true);
   await refresh();
   addMsg("agent", `<b>${esc(S.bible.settings.title)}</b>을(를) 열었습니다.`, "done");
   await askGuide();
 }
 
+// 예시 작품: 미리 돌려 둔 방통 기획. 파일에서 읽기만 하므로 모든 방문자에게 읽기 전용이다.
+const DEMO_ID = "__demo__";
+
+async function openDemo() {
+  stopReplay();
+  let d;
+  try { d = await api("GET", "/api/demo"); } catch (e) { alert("예시 작품이 없습니다: " + e.message); return; }
+  S = { ...S, pid: null, bible: d.bible, pending: d.pending || {}, comp: d.completeness, focus: "", history: [], readonly: true };
+  $("#start").hidden = true; $("#work").hidden = false; $("#uploadBtn").hidden = true;
+  $("#projectSel").value = DEMO_ID;
+  $("#log").innerHTML = ""; setComposer(false, STATIC ? "예시 작품은 읽기 전용입니다. 직접 해 보려면 GitHub에서 받아 로컬에서 실행하세요." : "예시 작품은 읽기 전용입니다. 직접 해 보려면 새 작품을 만드세요.");
+  renderBoard(); updateFocusChip();
+  addMsg("agent", `<b>예시 작품 (읽기 전용)</b> · 「${esc(d.bible.settings.title)}」. 작가 자료(캐릭터 시트 22명, 메모, 0~2화 원고)를 넣고 1~7단계를 돌린 결과입니다. 보드의 장·에피소드·인물을 눌러 살펴보세요. ${STATIC ? TRY_SELF : "고치거나 이어서 쓰려면 <b>새 작품</b>을 만드세요."}`, "done");
+}
+
 async function listProjects(select) {
   const ps = await api("GET", "/api/projects");
-  $("#projectSel").innerHTML = `<option value="">작품 고르기</option>` + ps.map((p) => `<option value="${p.id}">${esc(p.title)}</option>`).join("");
+  $("#projectSel").innerHTML = `<option value="">작품 고르기</option><option value="${DEMO_ID}">예시 · 삼국지 방통 (읽기 전용)</option>` +
+    ps.map((p) => `<option value="${p.id}">${esc(p.title)}</option>`).join("");
   if (select) $("#projectSel").value = select;
   return ps;
 }
@@ -398,8 +444,8 @@ function showStart() {
 async function startReplay() {
   let d;
   try { d = await api("GET", "/api/demo_session"); } catch (e) { alert("예시 대화가 없습니다: " + e.message); return; }
-  S = { ...S, pid: null, bible: null, pending: {}, comp: null, focus: "", history: [], replay: { events: d.events, i: 0, timer: null, meta: d.meta } };
-  $("#start").hidden = true; $("#work").hidden = false; $("#replayBar").hidden = false;
+  S = { ...S, pid: null, bible: null, pending: {}, comp: null, focus: "", history: [], readonly: false, replay: { events: d.events, i: 0, timer: null, meta: d.meta } };
+  $("#start").hidden = true; $("#work").hidden = false; $("#replayBar").hidden = false; $("#uploadBtn").hidden = true;
   $("#log").innerHTML = ""; setComposer(false);
   $("#projectSel").value = "";
   const m = d.meta || {};
@@ -448,7 +494,7 @@ function replayDone() {
   stopAuto();
   if (S.replay && !S.replay.doneShown) {
     S.replay.doneShown = true;
-    addMsg("agent", `예시 대화가 끝났습니다. 보드의 에피소드·인물·장을 눌러 결과를 살펴보세요. 직접 해 보려면 <b>새 작품</b>을 누르세요 (키 설정 필요).`, "done");
+    addMsg("agent", `예시 대화가 끝났습니다. 보드의 에피소드·인물·장을 눌러 결과를 살펴보세요. ${TRY_SELF}`, "done");
   }
 }
 
@@ -462,9 +508,51 @@ function stopReplay() {
   $("#replayBar").hidden = true;
 }
 
-function setComposer(on) {
+function setComposer(on, offText = STATIC ? "예시 대화 재생 중입니다. 직접 해 보려면 GitHub에서 받아 로컬에서 실행하세요." : "예시 대화 재생 중입니다. 직접 해 보려면 새 작품을 만드세요.") {
   $("#say").disabled = !on; $("#sendBtn").disabled = !on;
-  $("#say").placeholder = on ? "하고 싶은 말, 넣고 싶은 설정, 고칠 점… (Enter 보내기, Shift+Enter 줄바꿈)" : "예시 대화 재생 중입니다. 직접 해 보려면 새 작품을 만드세요.";
+  $("#say").placeholder = on ? "하고 싶은 말, 넣고 싶은 설정, 고칠 점… (Enter 보내기, Shift+Enter 줄바꿈)" : offText;
+}
+
+// ---------------------------------------------------------------- 자료 올리기 (hwp·txt·md, 파일당 5MB)
+
+const UPLOAD_EXT = /\.(hwp|txt|md)$/i;
+const UPLOAD_MAX = 5 * 1024 * 1024;
+
+function hasKey() {
+  return !!sessionStorage.getItem("apiKey") || CONFIG.mock ||
+    !!(CONFIG.server_key || {})[sessionStorage.getItem("provider") || (CONFIG.public ? "gemini" : "claude")];
+}
+
+function checkFiles(files) {
+  const bad = files.filter((f) => !UPLOAD_EXT.test(f.name));
+  const big = files.filter((f) => f.size > UPLOAD_MAX);
+  if (bad.length) return `hwp, txt, md 파일만 올릴 수 있습니다: ${bad.map((f) => f.name).join(", ")}`;
+  if (big.length) return `파일당 5MB 까지입니다: ${big.map((f) => f.name).join(", ")}`;
+  return "";
+}
+
+async function uploadFiles(files) {
+  files = [...files];
+  if (!files.length || !S.pid) return;
+  const err = checkFiles(files);
+  if (err) { addMsg("agent", esc(err), "error"); return; }
+  if (!hasKey()) {
+    addMsg("agent", `자료에서 설정을 뽑으려면 키가 필요합니다. <button class="ghost small" onclick="document.getElementById('keyBtn').click()">키 설정</button> 뒤 다시 올려 주세요.`, "error");
+    return;
+  }
+  addMsg("author", `<span class="muted">자료 올림 ·</span> ${esc(files.map((f) => f.name).join(", "))}`, "click");
+  S.history.push({ role: "author", text: `자료 ${files.length}개를 올렸습니다` });
+  const fd = new FormData();
+  files.forEach((f) => fd.append("files", f));
+  await act(async () => {
+    const r = await fetch(`/api/projects/${S.pid}/import`, { method: "POST", headers: keyHeaders(false), body: fd });
+    if (!r.ok) {
+      let msg = r.statusText;
+      try { msg = (await r.json()).detail; } catch {}
+      throw new Error(typeof msg === "string" ? msg : JSON.stringify(msg));
+    }
+    return r.json();
+  }, (r) => `자료 ${r.files.length}개를 가져왔습니다: 캐릭터 ${r.characters.length}명, 확정 설정 ${r.facts.length}개, 정할 것 ${r.open_questions.length}개.`);
 }
 
 // ---------------------------------------------------------------- 이벤트
@@ -472,7 +560,7 @@ function setComposer(on) {
 $("#board").addEventListener("click", (ev) => {
   const el = ev.target.closest("[data-focus]");
   if (!el) return;
-  if (S.replay) { S.focus = S.focus === el.dataset.focus ? "" : el.dataset.focus; renderBoard(); updateFocusChip(); return; }
+  if (S.replay || S.readonly) { S.focus = S.focus === el.dataset.focus ? "" : el.dataset.focus; renderBoard(); updateFocusChip(); return; }
   setFocus(el.dataset.focus);
 });
 
@@ -494,10 +582,14 @@ $("#startForm").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const f = new FormData(ev.target);
   const body = { title: f.get("title"), genre: f.get("genre"), idea: f.get("idea"), target_episodes: +f.get("target_episodes") || 300 };
+  const files = [...($("#startFiles").files || [])];
+  const err = checkFiles(files);
+  if (err) { alert(err); return; }
   const { id } = await api("POST", "/api/projects", body);
   await listProjects(id);
   ev.target.reset();
-  openProject(id);
+  await openProject(id);
+  if (files.length) await uploadFiles(files);
 });
 
 $("#projectSel").addEventListener("change", (ev) => ev.target.value ? openProject(ev.target.value) : showStart());
@@ -513,8 +605,14 @@ $("#rpAuto").addEventListener("click", () => {
 $("#rpEnd").addEventListener("click", () => { stopAuto(); while (stepReplay()); });
 $("#rpExit").addEventListener("click", showStart);
 
+let CONFIG = {};
+
+$("#uploadBtn").addEventListener("click", () => $("#uploadInput").click());
+$("#uploadInput").addEventListener("change", (ev) => { const fs = [...ev.target.files]; ev.target.value = ""; uploadFiles(fs); });
+$("#startDemo").addEventListener("click", openDemo);
+
 $("#keyBtn").addEventListener("click", () => {
-  $("#provider").value = sessionStorage.getItem("provider") || "claude";
+  $("#provider").value = sessionStorage.getItem("provider") || (CONFIG.public ? "gemini" : "claude");
   $("#apiKey").value = sessionStorage.getItem("apiKey") || "";
   $("#keyDlg").showModal();
 });
@@ -524,8 +622,17 @@ $("#keySave").addEventListener("click", () => {
 });
 
 (async () => {
+  try { CONFIG = await api("GET", "/api/config"); } catch {}
+  if (STATIC) {
+    document.body.classList.add("static");
+    $("#staticNote").hidden = false;
+  }
+  if (CONFIG.public) {
+    $("#publicNote").hidden = false;
+    $("#keyPublicNote").hidden = false;
+  }
   const ps = await listProjects();
-  const last = localStorage.getItem("pid");
+  const last = sessionStorage.getItem("pid");
   if (location.hash === "#replay") startReplay();
   else if (last && ps.some((p) => p.id === last)) { $("#projectSel").value = last; openProject(last); }
   else showStart();

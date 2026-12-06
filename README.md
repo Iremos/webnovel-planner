@@ -7,6 +7,10 @@
 
 <sub>웹 데모의 '예시 대화 재생' 녹화 (키 없이 볼 수 있는 기록, 76단계). 원본 화질 영상: [`docs/demo.mp4`](docs/demo.mp4) · 바로 써 보려면 [빠르게 써 보기](#빠르게-써-보기)</sub>
 
+> **설치 없이 써 보기 (허깅페이스 Space, 내 키로)**: **[https://huggingface.co/spaces/Iremos/webnovel-planner](https://huggingface.co/spaces/Iremos/webnovel-planner)** · [공개 데모 설명](#공개-데모-허깅페이스-space-byok)
+>
+> **키 없이 예시만 보기 (재생 데모)**: [https://huggingface.co/spaces/Iremos/webnovel-planner-demo](https://huggingface.co/spaces/Iremos/webnovel-planner-demo): 미리 기록한 예시 대화 재생과 예시 작품(삼국지 방통) 기획 보드만 보는 정적 페이지
+
 ## 빠르게 써 보기
 
 공용 서버는 없고, 저장소를 받아 **내 컴퓨터에서** 실행합니다. 작품 데이터는 내 컴퓨터의 `data/` (SQLite)에만 남습니다. Python 3.10 이상이 필요합니다(개발·테스트는 3.15).
@@ -43,7 +47,7 @@ uvicorn app.main:app --port 8000
 
 브라우저에서 <http://localhost:8000> 을 엽니다.
 
-- **키 없이 예시 재생**: 헤더의 **예시 대화 재생 (키 없이)** 을 누르고 '다음' 또는 '자동 재생'. 위 녹화와 같은 대화를 한 단계씩 볼 수 있습니다.
+- **키 없이 예시 재생**: 헤더의 **예시 대화 재생 (키 없이)** 을 누르거나, 작품 고르기의 **예시 · 삼국지 방통 (읽기 전용)** 을 고릅니다. 예시 대화는 '다음' 또는 '자동 재생'으로 위 녹화와 같은 대화를 한 단계씩 볼 수 있습니다.
 - **키 넣고 내 작품 만들기**: 오른쪽 위 **키 설정**에서 제공자와 키를 넣고 **새 작품**에 제목·장르·한 줄 아이디어를 씁니다. 키는 브라우저 탭(sessionStorage)에만 보관되고 서버는 저장하지 않습니다.
   - Gemini (무료 등급 있음): [Google AI Studio](https://aistudio.google.com/apikey)에서 키 발급. 무료 등급은 분당·일일 요청 한도가 있어, 한도에 걸리면 기다렸다 다시 시도합니다.
   - Claude (유료): [Anthropic Console](https://console.anthropic.com/)에서 키 발급.
@@ -63,7 +67,7 @@ PLANNER_MOCK=1 uvicorn app.main:app --port 8000
 
 **3. 명령줄(CLI): `scripts/run_pipeline.py`**
 
-이미 쓴 자료(캐릭터 시트·메모·원고의 hwp·txt·md)가 있으면 폴더째 넣습니다. 파일 이름에 '캐릭터'가 있으면 캐릭터 시트, '화'가 있으면 원고, 나머지는 메모로 읽습니다. 웹 화면에는 아직 파일 올리기 버튼이 없습니다.
+이미 쓴 자료(캐릭터 시트·메모·원고의 hwp·txt·md)가 있으면 폴더째 넣습니다. 파일 이름에 '캐릭터'가 있으면 캐릭터 시트, '화'가 있으면 원고, 나머지는 메모로 읽습니다. 웹 화면에서도 새 작품의 **기존 자료** 칸이나 보드의 **자료 올리기**로 올릴 수 있습니다(파일당 5MB).
 
 Windows (PowerShell, 줄 잇기는 백틱 `` ` ``)
 
@@ -212,6 +216,46 @@ PLANNER_PROVIDER=gemini PLANNER_GEMINI_MODEL=gemini-3.5-flash-lite PLANNER_GEMIN
 안내 25번은 모두 LLM 안내로 검증을 통과했습니다(코드 안내로 대신한 경우 0번). 구체화 진행률은 0% → 90%.
 
 솔직한 한계: 작가 시트 없이 한 줄에서 시작해 제갈량 컨셉 한줄이 잠기지 않았는데도, 15단계 장에서 제갈량은 '주제 명시' 장 한 곳(충의·복수 섞임)을 빼면 처음부터 복수 쪽으로만 나옵니다(이름이 나오는 7개 장 중 충의 0, 복수 5). 모델이 '흑화'를 앞당겨 쓰는 경향이 있고, 그래서 성장 곡선의 앞 상태(A)가 장에 실제로 나오는지 보는 ARC-1 규칙을 넣었고, 이 규칙은 방통 바이블의 제갈량을 매번 실패로 잡습니다(아래 결함 주입 평가 참고).
+
+### 공개 데모 (허깅페이스 Space, BYOK)
+
+**공개 데모: [https://huggingface.co/spaces/Iremos/webnovel-planner](https://huggingface.co/spaces/Iremos/webnovel-planner)** (Gradio SDK + ZeroGPU 하드웨어)
+
+설치 없이 브라우저에서 쓰는 공개 데모는 허깅페이스 Space(Gradio SDK + ZeroGPU 하드웨어, 포트 7860)로 올립니다. 공개 모드(`PLANNER_PUBLIC=1`)에서는:
+
+- **키**: 서버 환경변수의 키를 쓰지 않습니다. 모델을 부르는 요청은 방문자가 '키 설정'에 넣은 키(`X-LLM-Key`)로만 처리하고, 키는 DB·로그에 남기지 않습니다. 모델 오류 메시지에 키가 섞여 오면 가리고, 예상 못 한 오류는 응답에 일반 문구만 보냅니다. 접근 로그는 끕니다. (`tests/test_public.py` 가 로그·에러 응답·DB 파일에 키가 없는지 확인)
+- **방문자 격리**: 브라우저 탭마다 만든 세션 ID(sessionStorage, `X-Session` 헤더)로 작품을 나눕니다. 다른 세션의 작품은 목록에 없고, 주소를 알아도 읽기·쓰기 모두 404입니다. 예시 작품과 예시 대화는 파일에서 읽기만 하므로 모두에게 읽기 전용으로 보입니다.
+- **저장**: DB 는 임시 경로(`PLANNER_DB`, 기본 `/tmp/webnovel-planner/planner.db`)에 두고, 마지막 요청 뒤 `PLANNER_SESSION_TTL_H`(기본 24)시간이 지난 세션의 작품은 지웁니다.
+- **자료 올리기**: 화면의 '자료 올리기'(또는 새 작품 화면의 '기존 자료')로 hwp·txt·md 를 파일당 5MB까지 올리면 `POST /api/projects/{id}/import` 가 명령줄 `--folder` 와 같은 방식으로 가져옵니다.
+
+로컬에서 Space 와 같은 공개 모드로 띄우기. Space 폴더에서는 `python app.py`(Gradio 포함, 아래), 저장소에서는 Gradio 없이 FastAPI 만:
+
+```powershell
+# Windows
+$env:PLANNER_PUBLIC="1"; $env:PORT="7860"; python -m app      # http://localhost:7860
+```
+
+```bash
+# macOS / Linux
+PLANNER_PUBLIC=1 PORT=7860 python -m app
+```
+
+Space 에 올리기. 허깅페이스에서 Static 만 무료이고 Gradio·Docker SDK 는 유료 플랜이 필요하지만, **ZeroGPU 하드웨어를 고른 Gradio Space 는 무료 개인 계정도 2개까지 올릴 수 있습니다**(이메일 인증, 가입 30일 이상). 그래서 기본은 Gradio SDK 입니다. 이 앱은 GPU 를 쓰지 않으므로 ZeroGPU 할당량도 쓰지 않습니다. Space 루트의 `app.py`(원본: `deploy/hf-space/app.py`)가 기존 FastAPI 앱을 `gr.mount_gradio_app` 으로 감싸 7860 포트로 띄웁니다. Space 는 `GRADIO_SSR_MODE=True` 를 주는데, 그대로 두면 Gradio 의 Node SSR 서버가 7860 을 먼저 잡아 포트가 겹치므로 `app.py` 에서 SSR 을 끕니다. 기존 웹 화면은 `/` 그대로, Gradio 화면은 `/gradio` 에 간단한 안내만 있습니다. ZeroGPU 용 `@spaces.GPU` 빈 함수가 하나 있지만 부르지 않습니다. 루트 `app.py` 와 이름이 겹치지 않도록 저장소의 `app/` 패키지는 Space 에서 `webapp/` 으로 들어갑니다.
+
+```bash
+python scripts/make_space.py     # 저장소 옆 webnovel-planner-space/ 에 Space 용 파일만 복사 (requirements 에 gradio·spaces 추가)
+cd ../webnovel-planner-space && python app.py     # 로컬 확인: http://localhost:7860 (/gradio 는 안내)
+```
+
+1. huggingface.co 에서 **New Space** → SDK **Gradio** (Blank) → 하드웨어 **ZeroGPU** → Public. Secrets 에는 아무 키도 넣지 않습니다. (이 저장소의 Space: `Iremos/webnovel-planner`)
+2. Space 저장소를 `webnovel-planner-space/` 로 clone 한 뒤 `make_space.py` 를 다시 실행하면 `.git` 은 두고 파일만 새로 채웁니다. 그 폴더에서 commit · push 합니다(비밀번호 자리에 쓰기 권한 액세스 토큰). 웹의 Files → Upload files 로 끌어다 놓거나, `hf auth login` 뒤 `hf upload Iremos/webnovel-planner ../webnovel-planner-space . --repo-type space` 로 올려도 됩니다.
+
+재생 데모(Static Space, 무료)는 서버 없이 열리는 정적 페이지입니다. 같은 웹 화면에 `window.STATIC_DEMO` 를 켜서 예시 대화 재생과 예시 작품 보드만 남기고, 데이터는 `data/*.json` 으로 같이 넣습니다(예시 작품의 완성도는 미리 계산). 키 입력·새 작품·자료 올리기 대신 'GitHub 에서 받아 로컬 실행' 안내와 저장소 링크가 나옵니다.
+
+```bash
+python scripts/make_static_demo.py   # 저장소 옆 webnovel-planner-demo/ 에 index.html·app.js·style.css·data/ ·README(sdk: static)
+hf upload Iremos/webnovel-planner-demo ../webnovel-planner-demo . --repo-type space
+```
 
 ## 평가
 

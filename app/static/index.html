@@ -11,9 +11,9 @@
   <div class="brand">웹소설 기획 초안 에이전트 <span class="tag">본문은 쓰지 않습니다</span></div>
   <div class="head-actions">
     <select id="projectSel" aria-label="작품 고르기"></select>
-    <button id="newBtn" class="ghost">새 작품</button>
+    <button id="newBtn" class="ghost live-only">새 작품</button>
     <button id="replayBtn">예시 대화 재생 (키 없이)</button>
-    <button id="keyBtn" class="ghost">키 설정</button>
+    <button id="keyBtn" class="ghost live-only">키 설정</button>
   </div>
 </header>
 
@@ -21,6 +21,7 @@
   <form method="dialog">
     <h3>API 키 (BYOK)</h3>
     <p class="muted">키는 이 브라우저 탭에만 보관되고, 요청마다 서버로 보내져 그 요청 동안만 쓰입니다. 서버는 키를 저장하거나 기록하지 않습니다. 키가 없어도 안내(코드 계산)와 예시 대화 재생은 됩니다.</p>
+    <p class="muted" id="keyPublicNote" hidden>공개 데모입니다. Gemini 키는 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>에서 무료로, Claude 키는 <a href="https://console.anthropic.com/" target="_blank" rel="noopener">Anthropic Console</a>에서 받을 수 있습니다. 쓴 만큼 내 키로 과금됩니다.</p>
     <label>모델 <select id="provider"><option value="claude">Claude (Opus 5.5)</option><option value="gemini">Gemini (3.5 Flash-Lite)</option></select></label>
     <label>키 <input id="apiKey" type="password" placeholder="sk-ant-... 또는 Gemini 키" autocomplete="off"></label>
     <menu><button value="cancel" class="ghost">닫기</button><button id="keySave" value="ok">저장</button></menu>
@@ -29,13 +30,18 @@
 
 <section id="start" hidden>
   <form id="startForm">
-    <h2>한 줄 아이디어에서 시작하기</h2>
-    <p class="muted">제목·장르·한 줄이면 됩니다. 나머지는 에이전트가 하나씩 묻고, 선택지를 보여 주고, 작가가 고릅니다.</p>
-    <label>가제 <input name="title" required placeholder="삼국지 방통이 싸가지를 숨김"></label>
-    <label>장르 <input name="genre" required placeholder="대체역사, 현대 판타지, 로맨스 판타지…"></label>
-    <label>한 줄 아이디어 <input name="idea" required placeholder="현대인이 방통으로 환생해 형주 권력 다툼에서 살아남는다"></label>
-    <details><summary>목표 회차 (기본 300화)</summary><label>목표 회차 <input name="target_episodes" type="number" value="300" min="30" max="2000"></label></details>
-    <div class="row"><button>시작</button><button type="button" id="startReplay" class="ghost">먼저 예시 대화 보기</button></div>
+    <h2 class="live-only">한 줄 아이디어에서 시작하기</h2>
+    <h2 class="static-only">예시로 둘러보기</h2>
+    <p class="note-public" id="staticNote" hidden>설치 없이 보는 재생 데모입니다. 미리 기록한 예시 대화와 예시 작품(삼국지 방통)만 볼 수 있고, 모델을 부르지 않습니다. 내 아이디어로 기획하려면 <a href="https://github.com/Iremos/webnovel-planner#빠르게-써-보기" target="_blank" rel="noopener">GitHub 저장소</a>에서 받아 내 키(Gemini 무료 키 또는 Claude 키)로 로컬에서 실행하세요.</p>
+    <p class="muted live-only">제목·장르·한 줄이면 됩니다. 나머지는 에이전트가 하나씩 묻고, 선택지를 보여 주고, 작가가 고릅니다.</p>
+    <p class="note-public" id="publicNote" hidden>공개 데모: 만든 작품은 이 브라우저 탭에서만 보이고, 탭을 닫거나 하루 동안 쓰지 않거나 데모 서버가 다시 시작되면 지워집니다. 오래 쓰실 작품은 <a href="https://github.com/Iremos/webnovel-planner#빠르게-써-보기" target="_blank" rel="noopener">내 컴퓨터에서 실행</a>하세요.</p>
+    <label class="live-only">가제 <input name="title" required placeholder="삼국지 방통이 싸가지를 숨김"></label>
+    <label class="live-only">장르 <input name="genre" required placeholder="대체역사, 현대 판타지, 로맨스 판타지…"></label>
+    <label class="live-only">한 줄 아이디어 <input name="idea" required placeholder="현대인이 방통으로 환생해 형주 권력 다툼에서 살아남는다"></label>
+    <label class="live-only">기존 자료 (선택) <input id="startFiles" type="file" multiple accept=".hwp,.txt,.md">
+      <span class="muted small">캐릭터 시트·메모·원고 (hwp, txt, md · 파일당 5MB). 이름에 '캐릭터'가 있으면 캐릭터 시트, '화'가 있으면 원고로 읽습니다. 키가 필요합니다.</span></label>
+    <details class="live-only"><summary>목표 회차 (기본 300화)</summary><label>목표 회차 <input name="target_episodes" type="number" value="300" min="30" max="2000"></label></details>
+    <div class="row"><button class="live-only">시작</button><button type="button" id="startReplay" class="ghost">먼저 예시 대화 보기</button><button type="button" id="startDemo" class="ghost">예시 작품 보기 (읽기 전용)</button></div>
   </form>
 </section>
 
@@ -59,7 +65,11 @@
   <section id="board">
     <div class="board-head">
       <div><h2 id="bTitle"></h2><div id="bMeta" class="muted"></div></div>
-      <div class="progress"><div id="progressBar"></div><span id="progressText"></span></div>
+      <div class="head-right">
+        <button id="uploadBtn" class="ghost small" hidden title="hwp, txt, md · 파일당 5MB">자료 올리기</button>
+        <input id="uploadInput" type="file" multiple accept=".hwp,.txt,.md" hidden>
+        <div class="progress"><div id="progressBar"></div><span id="progressText"></span></div>
+      </div>
     </div>
     <div id="stageChips" class="chips"></div>
 

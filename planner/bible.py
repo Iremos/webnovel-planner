@@ -118,19 +118,54 @@ class Store:
             CREATE TABLE IF NOT EXISTS proposal (
               project TEXT, stage INTEGER, created REAL, payload TEXT,
               PRIMARY KEY (project, stage));
+            CREATE TABLE IF NOT EXISTS session (id TEXT PRIMARY KEY, last_seen REAL);
             """
         )
+        cols = {r[1] for r in self.db.execute("PRAGMA table_info(project)")}
+        if "owner" not in cols:  # 공개 데모: 방문자(브라우저)별로 작품을 나눈다. 예전 DB 는 칸만 덧붙임
+            self.db.execute("ALTER TABLE project ADD COLUMN owner TEXT DEFAULT ''")
+            self.db.commit()
 
     # -------------------------------------------------- projects / versions
-    def create(self, settings: dict) -> str:
-        pid = uuid.uuid4().hex[:10]
-        self.db.execute("INSERT INTO project VALUES (?,?,?)", (pid, settings.get("title", ""), time.time()))
+    def create(self, settings: dict, owner: str = "") -> str:
+        pid = uuid.uuid4().hex[:16]
+        self.db.execute("INSERT INTO project (id, title, created, owner) VALUES (?,?,?,?)",
+                        (pid, settings.get("title", ""), time.time(), owner))
         self._save(pid, empty_bible(settings), "system", "작품 생성")
         return pid
 
-    def list(self) -> list[dict]:
-        rows = self.db.execute("SELECT id, title, created FROM project ORDER BY created DESC").fetchall()
+    def list(self, owner: str | None = None) -> list[dict]:
+        """owner 를 주면 그 방문자의 작품만."""
+        q, args = "SELECT id, title, created FROM project", ()
+        if owner is not None:
+            q, args = q + " WHERE owner = ?", (owner,)
+        rows = self.db.execute(q + " ORDER BY created DESC", args).fetchall()
         return [{"id": r[0], "title": r[1], "created": r[2]} for r in rows]
+
+    def owner_of(self, pid: str) -> str | None:
+        r = self.db.execute("SELECT owner FROM project WHERE id = ?", (pid,)).fetchone()
+        return None if r is None else (r[0] or "")
+
+    # -------------------------------------------------- 공개 데모 세션
+    def touch_session(self, sid: str, now: float | None = None) -> None:
+        self.db.execute("INSERT INTO session VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET last_seen = excluded.last_seen",
+                        (sid, now or time.time()))
+        self.db.commit()
+
+    def delete_idle_sessions(self, before: float) -> int:
+        """마지막 요청이 before 보다 오래된 세션과 그 작품(버전·제안 포함)을 지운다. 지운 작품 수."""
+        sids = [r[0] for r in self.db.execute("SELECT id FROM session WHERE last_seen < ?", (before,))]
+        n = 0
+        for sid in sids:
+            pids = [r[0] for r in self.db.execute("SELECT id FROM project WHERE owner = ?", (sid,))]
+            for pid in pids:
+                self.db.execute("DELETE FROM version WHERE project = ?", (pid,))
+                self.db.execute("DELETE FROM proposal WHERE project = ?", (pid,))
+                self.db.execute("DELETE FROM project WHERE id = ?", (pid,))
+            self.db.execute("DELETE FROM session WHERE id = ?", (sid,))
+            n += len(pids)
+        self.db.commit()
+        return n
 
     def load(self, pid: str) -> dict:
         row = self.db.execute(
