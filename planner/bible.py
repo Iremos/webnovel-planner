@@ -22,6 +22,9 @@ class LockedError(PermissionError):
     pass
 
 
+APPEND = "+"  # 'settings.must_keep[+]' 처럼 쓰면 목록 끝에 덧붙인다
+
+
 def parse_path(path: str) -> list[str | int]:
     """'cast.protagonist.backstory[0].event' -> ['cast','protagonist','backstory',0,'event']"""
     out: list[str | int] = []
@@ -31,8 +34,21 @@ def parse_path(path: str) -> list[str | int]:
         name, *idx = part.split("[")
         if name:
             out.append(name)
-        out.extend(int(i) for i in idx)
+        out.extend(APPEND if i == APPEND else int(i) for i in idx)
     return out
+
+
+def resolve_append(doc: Any, path: str) -> str:
+    """'a.b[+]' 를 지금 목록 길이로 바꾼 실제 경로('a.b[3]')로 돌려준다. 잠금·버전 기록에 실제 경로를 남기기 위해."""
+    if "[+]" not in path:
+        return path
+    head, tail = path.split("[+]", 1)
+    try:
+        cur = get_at(doc, head)
+    except (KeyError, IndexError, TypeError):
+        cur = None
+    n = len(cur) if isinstance(cur, list) else 0
+    return resolve_append(doc, f"{head}[{n}]{tail}")
 
 
 def get_at(doc: Any, path: str) -> Any:
@@ -43,16 +59,22 @@ def get_at(doc: Any, path: str) -> Any:
 
 
 def set_at(doc: Any, path: str, value: Any) -> None:
-    keys = parse_path(path)
+    keys = parse_path(resolve_append(doc, path))
     cur = doc
     for k, nxt in zip(keys, keys[1:]):
         if isinstance(k, int):
+            if k == len(cur):
+                cur.append([] if isinstance(nxt, int) or nxt == APPEND else {})
             cur = cur[k]
         else:
             if k not in cur or cur[k] is None:
-                cur[k] = [] if isinstance(nxt, int) else {}
+                cur[k] = [] if isinstance(nxt, int) or nxt == APPEND else {}
             cur = cur[k]
-    cur[keys[-1]] = value
+    last = keys[-1]
+    if isinstance(cur, list) and (last == APPEND or last == len(cur)):
+        cur.append(value)
+    else:
+        cur[last] = value
 
 
 def is_locked(locks: list[str], path: str) -> str | None:
@@ -138,6 +160,7 @@ class Store:
     def author_set(self, pid: str, path: str, value: Any, lock: bool = True) -> dict:
         """작가가 고친 값. 기본으로 잠근다."""
         b = self.load(pid)
+        path = resolve_append(b, path)
         set_at(b, path, value)
         if lock and path not in b["locks"]:
             b["locks"].append(path)
@@ -156,6 +179,7 @@ class Store:
     def agent_set(self, pid: str, path: str, value: Any, reason: str) -> dict:
         """에이전트의 쓰기. 잠긴 경로는 거부한다."""
         b = self.load(pid)
+        path = resolve_append(b, path)
         hit = is_locked(b["locks"], path)
         if hit:
             raise LockedError(f"'{path}' 는 작가가 잠근 '{hit}' 와 겹쳐서 바꿀 수 없습니다")

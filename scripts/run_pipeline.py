@@ -5,6 +5,7 @@
 - 평가:              python scripts/run_pipeline.py --ideas examples/ideas.json --eval
 - 작가 선택 지정:     --pick 1=2 (1단계는 2안을 고른 것으로 확정. 지정하지 않은 단계는 위반이 가장 적은 안)
 - 작가 필수 설정:     --must-keep "초반 위기는 …" (여러 번)
+- Verbalized Sampling: --vs (1·2단계는 후보 5개 + 확률 → 규칙 통과한 꼬리 3안)
 - 이전 제안 재사용:   --reuse-from examples/demo_auto_pick.json --reuse-stages 1 (그 단계는 모델을 다시 부르지 않고 이전 제안을 그대로 씀)
 --record 는 결과를 examples/demo_project.json(웹의 '예시 보기')과 examples/mock/*.json(키 없는 테스트용)으로 저장한다.
 """
@@ -39,10 +40,10 @@ def fail_rate(reports: list[list[dict]]) -> tuple[int, int]:
 
 
 def run(store: Store, settings: dict, folder: Path | None, record: bool,
-        picks: dict[int, int] | None = None, reused: dict[int, dict] | None = None) -> dict:
+        picks: dict[int, int] | None = None, reused: dict[int, dict] | None = None, vs: bool = False) -> dict:
     picks, reused = picks or {}, reused or {}
     pid = store.create(settings)
-    stats = {"title": settings["title"], "stages": {}}
+    stats = {"title": settings["title"], "stages": {}, "vs": vs}
     t0 = time.time()
     if folder:
         imp = import_folder(folder)
@@ -57,7 +58,7 @@ def run(store: Store, settings: dict, folder: Path | None, record: bool,
     pending = {}
     for stage in STAGES:
         b = store.load(pid)
-        prop = reused[stage] if stage in reused else propose(b, stage)
+        prop = reused[stage] if stage in reused else propose(b, stage, vs=vs)
         if stage in picks:
             i = picks[stage] - 1
             if not 0 <= i < len(prop["options"]):
@@ -107,6 +108,8 @@ def main() -> None:
                     help="작가가 고른 안을 지정 (예: --pick 1=2). 여러 번 쓸 수 있음")
     ap.add_argument("--must-keep", action="append", default=[], metavar="설정",
                     help="작가가 꼭 지키고 싶은 설정 (작품 설정의 must_keep). 여러 번 쓸 수 있음")
+    ap.add_argument("--vs", action="store_true",
+                    help="Verbalized Sampling: 1·2단계에서 후보 5개를 확률과 함께 받아, 규칙을 통과한 꼬리 쪽 3안을 고른다")
     ap.add_argument("--reuse-from", type=Path, help="이전 기록(demo_project.json 형식)에서 제안을 가져옴")
     ap.add_argument("--reuse-stages", default="", help="--reuse-from 에서 가져올 단계 (예: 1 또는 1,2)")
     args = ap.parse_args()
@@ -121,11 +124,11 @@ def main() -> None:
     if args.ideas:
         for idea in json.loads(args.ideas.read_text(encoding="utf-8")):
             llm.Usage.reset()
-            results.append(run(store, idea, None, False))
+            results.append(run(store, idea, None, False, vs=args.vs))
     else:
         settings = {"title": args.title, "genre": args.genre, "platform": "네이버 시리즈",
                     "target_episodes": args.episodes, "idea": args.idea or "작가 자료 참고", "must_keep": args.must_keep, "avoid": []}
-        results.append(run(store, settings, args.folder, args.record, picks, reused))
+        results.append(run(store, settings, args.folder, args.record, picks, reused, vs=args.vs))
     args.out.write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps(results, ensure_ascii=False, indent=1))
 

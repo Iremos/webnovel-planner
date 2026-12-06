@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -13,7 +14,7 @@ from pydantic import BaseModel, Field
 from . import llm
 from .bible import get_at, parse_path, set_at
 from .rules import RULES_BY_ID, base_name, rules_for, run_code_checks
-from .schemas import STAGES, CastPlan, CharacterSheet, RuleVerdict
+from .schemas import STAGES, VS_POOL, CastPlan, CharacterSheet, RuleVerdict
 
 MAX_REVISIONS = 2
 
@@ -181,14 +182,38 @@ def _restore_locks(stage: int, option: dict, bible: dict) -> list[str]:
     return fixed
 
 
-def propose(bible: dict, stage: int, feedback: str = "") -> dict:
-    """한 단계의 제안을 만들고 검수한다. 실패하면 최대 2번 고쳐서 다시 낸다."""
+# ------------------------------------------------------------------ Verbalized Sampling
+
+VS_GUIDE = (f"[Verbalized Sampling] 이번에는 3안 대신 후보 {VS_POOL}개를 만드세요. 이 아이디어에서 나올 수 있는 응답의 분포 전체에서 뽑고, "
+            "각 후보의 prob 칸에 그 안이 나올 확률(0~1)을 적어 합이 1이 되게 하세요. 가장 흔한 안만이 아니라 확률이 낮은 꼬리 쪽 안도 넣고, "
+            "후보끼리 방향(갈등 축, 판타지, 장르 문법)이 겹치지 않게 하세요. 확률이 낮아도 작가 아이디어와 필수 설정, 작법 규칙은 지켜야 합니다.")
+
+
+def vs_enabled(stage: int, vs: bool | None = None) -> bool:
+    """1·2단계에서만, 옵션(vs 인자 또는 PLANNER_VS=1)이 켜져 있을 때. 목 모드에서는 끈다."""
+    on = vs if vs is not None else os.environ.get("PLANNER_VS") == "1"
+    return bool(on) and "vs_schema" in STAGES[stage] and not llm.is_mock()
+
+
+def pick_tail(options: list[dict], reports: list[list[dict]], k: int = 3) -> list[int]:
+    """규칙(치명)을 통과한 후보 가운데 prob 이 낮은 꼬리부터 k개. 모자라면 실패가 적은 후보로 채운다."""
+    def fails(i):
+        return sum(1 for v in reports[i] if not v["passed"] and v["severity"] == "fail")
+    order = sorted(range(len(options)), key=lambda i: (fails(i) > 0, fails(i), options[i].get("prob") or 0.0))
+    return order[:k]
+
+
+def propose(bible: dict, stage: int, feedback: str = "", vs: bool | None = None) -> dict:
+    """한 단계의 제안을 만들고 검수한다. 실패하면 최대 2번 고쳐서 다시 낸다.
+    vs 가 켜지면(1·2단계) 후보 5개를 확률과 함께 받아 모두 검수하고, 통과한 것 중 확률이 낮은 3안을 고른다."""
     spec = STAGES[stage]
     context = stage_context(bible, stage)
     cards = rules_for(stage)
     cctx = check_context(bible)
+    use_vs = vs_enabled(stage, vs)
+    schema = spec["vs_schema"] if use_vs else spec["schema"]
 
-    base = (f"## 이번 단계: {stage}단계 {spec['name']}\n{STAGE_GUIDE[stage]}\n\n"
+    base = (f"## 이번 단계: {stage}단계 {spec['name']}\n{STAGE_GUIDE[stage]}" + (f"\n{VS_GUIDE}" if use_vs else "") + "\n\n"
             f"## 작법 규칙\n" + "\n".join(f"- {c.id}: {c.text}" for c in cards)
             + f"\n\n## 지금까지의 기획 (스토리 바이블)\n{_dump(context)}")
     if feedback:
@@ -197,14 +222,19 @@ def propose(bible: dict, stage: int, feedback: str = "") -> dict:
     attempts = []
     prompt = base
     for attempt in range(MAX_REVISIONS + 1):
-        result = llm.structured(SYSTEM, prompt, spec["schema"], mock_key=f"stage_{stage}")
+        result = llm.structured(SYSTEM, prompt, schema, mock_key=f"stage_{stage}")
         options = _options_of(stage, result)
         judged = llm_judge(stage, options, context)
         reports = []
         for opt, jv in zip(options, judged):
             verdicts = run_code_checks(stage, opt, cctx) + jv
             reports.append([v.model_dump() for v in verdicts])
-        attempts.append({"options": options, "reports": reports})
+        pool = None
+        if use_vs:
+            pool = {"options": options, "reports": reports, "chosen": pick_tail(options, reports)}
+            options = [options[i] for i in pool["chosen"]]
+            reports = [reports[i] for i in pool["chosen"]]
+        attempts.append({"options": options, "reports": reports, "pool": pool})
         # 치명(fail) 규칙과, 코드로 확인되는 구조 경고(EP-2, SCENE-1 등)는 재제안으로 고친다.
         # LOCK-1 은 재제안 대신 작가 값으로 자동 복원한다.
         failures = [(i, v) for i, rep in enumerate(reports) for v in rep
@@ -214,7 +244,7 @@ def propose(bible: dict, stage: int, feedback: str = "") -> dict:
             break
         fix = "\n".join(f"- {('안 ' + str(i + 1) + ': ') if spec['multi'] else ''}{v['rule_id']} 실패: {v['reason']}"
                         for i, v in failures)
-        prompt = (base + f"\n\n## 직전 제안\n{_dump(options)}\n\n## 검수에서 실패한 규칙 (반드시 고칠 것)\n{fix}"
+        prompt = (base + f"\n\n## 직전 제안{' (고른 3안)' if use_vs else ''}\n{_dump(options)}\n\n## 검수에서 실패한 규칙 (반드시 고칠 것)\n{fix}"
                   "\n\n실패한 부분만 고치고 나머지 좋은 부분은 유지해서 다시 제안하세요.")
 
     final = attempts[-1]
@@ -233,6 +263,8 @@ def propose(bible: dict, stage: int, feedback: str = "") -> dict:
         "first_reports": attempts[0]["reports"],
         "revisions": len(attempts) - 1,
         "feedback": feedback,
+        "vs": final["pool"] is not None,
+        "vs_pool": final["pool"],
     }
 
 

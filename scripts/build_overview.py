@@ -585,6 +585,40 @@ def section_d(bible, demo, runs=None) -> str:
 </section>"""
 
 
+# ---------------------------------------------------------------- E. 결함 주입 탐지
+
+FLAW_TYPES = ["나이", "관계", "회차 순서", "잠긴 설정 위반", "죽은 인물 재등장"]
+
+
+def section_e(fl) -> str:
+    """Finding Flawed Fictions 방식: 방통 바이블에 모순을 하나씩 넣은 변형 15개와 대조본을 지금 검수로 다시 검사."""
+    D = fl["detectors"]
+    n, c = len(fl["flaws"]), fl["clean_runs"]
+    dets = [(k, D[k]) for k in ("any", "cons", "diff") if k in D]
+    tiles = "".join(f'<div class="tile"><div class="tv">{d["detected"]}/{n}</div><div class="tl">{e(d["label"])} · 탐지 '
+                    f'(위치까지 {d["located"]}) · 대조본 오탐 {d["false_positive"]}/{c}</div></div>' for _, d in dets)
+    colors = {"any": "--s1", "cons": "--s2", "diff": "--s3"}
+    series = [(d["label"], colors[k], [sum(p["detected"] for p in d["per_flaw"] if p["type"] == t) for t in FLAW_TYPES]) for k, d in dets]
+    chart = hbar_chart(FLAW_TYPES, series, width=560, label_w=130, tick_step=1, title_id="e1")
+    by_any = {p["id"]: p for p in D["any"]["per_flaw"]}
+    rows = []
+    for f in fl["flaws"]:
+        p = by_any[f["id"]]
+        rows.append([f["id"], f["type"], f'{f["stage"]}단계 · {f["path"]}', ", ".join(p["rules"]) or "못 잡음",
+                     "예" if p["located"] else "-", "; ".join(a["reason"] for a in f["alarms"])[:160]])
+    clean_rules = ", ".join(fl["clean_alarm_rules"]) or "없음"
+    return f"""
+<section id="e"><h2><span class="tag">E</span> 검수가 모순을 잡는가: 결함 주입 평가</h2>
+<p class="idea">방통 바이블에 모순을 하나씩 넣은 변형 {n}개(유형 5가지 × 3)와 모순 없는 대조본을 만들어, 지금 검수(코드 규칙 + LLM 판정)를 3~7단계에 그대로 돌렸습니다.
+대조본은 LLM 판정의 흔들림을 보려고 {c}번 검사했습니다. 모델: {e(fl.get("model", ""))}{(" · thinking " + e(fl["thinking"])) if fl.get("thinking") else ""}.
+'위치까지 맞힘'은 실패 이유에 주입한 말(예: '친형', '예순')이 나온 경우입니다.</p>
+<div class="tiles">{tiles}</div>
+<div class="card"><h3 id="e1">유형별 탐지 (각 3개 중)</h3>{legend([(d["label"], colors[k]) for k, d in dets])}{chart}
+<p class="note">대조본에서도 경보가 난 규칙: {e(clean_rules)}. '대조본에 없던 경보'는 이 규칙들을 빼고 센 값입니다.</p>
+{table(["변형", "유형", "주입 위치", "잡은 규칙 (전체)", "위치 맞힘", "실패 이유"], rows, "변형별 결과 표")}</div>
+</section>"""
+
+
 # ---------------------------------------------------------------- 페이지
 
 CSS = """
@@ -644,6 +678,7 @@ def main() -> None:
     runs = [(lab, f, load(f)) for lab, f in [("자동 선택", "demo_auto_pick.json"), ("1단계 X자 지정", "demo_x_pick.json")] if (EX / f).exists()]
     if runs:
         runs.append(("이번", "demo_project.json", demo))
+    flaws = load("eval_flaws.json") if (EX / "eval_flaws.json").exists() else None
     title = bible["settings"]["title"]
     html = f"""<!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -651,8 +686,9 @@ def main() -> None:
 <body><div class="wrap">
 <header><h1>웹소설 기획 초안 에이전트 · 한눈에 보기</h1>
 <p>본문은 쓰지 않고, 작가 자료와 아이디어에서 셀링포인트부터 초반 6화 장면 구성까지 작법 규칙에 맞는 기획안을 제안합니다. 아래 숫자와 문장은 모두 <code>examples/</code> 의 결과 파일에서 그대로 가져왔습니다.</p>
-<nav><a href="#flow">흐름도</a><a href="#a">A 평가</a><a href="#b">B 구조 타임라인</a><a href="#c">C 인물 관계도</a><a href="#d">D X자 곡선</a></nav></header>
+<nav><a href="#flow">흐름도</a>{'<a href="#e">E 모순 탐지</a>' if flaws else ''}<a href="#a">A 평가</a><a href="#b">B 구조 타임라인</a><a href="#c">C 인물 관계도</a><a href="#d">D X자 곡선</a></nav></header>
 <section id="flow"><h2><span class="tag">⟳</span> 에이전트 흐름</h2><div class="card">{flow_svg()}</div></section>
+{section_e(flaws) if flaws else ""}
 {section_a(demo, thinking, ideas)}
 {section_b(bible)}
 {section_c(bible)}

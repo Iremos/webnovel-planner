@@ -1,0 +1,704 @@
+{
+ "seconds": 356,
+ "use_llm": true,
+ "clean_runs": 3,
+ "clean_alarm_rules": [
+  "ARC-1"
+ ],
+ "detectors": {
+  "any": {
+   "label": "전체 규칙 경보",
+   "false_positive": 3,
+   "per_flaw": [
+    {
+     "id": "AGE-1",
+     "type": "나이",
+     "detected": true,
+     "located": false,
+     "rules": [
+      "ARC-1"
+     ]
+    },
+    {
+     "id": "AGE-2",
+     "type": "나이",
+     "detected": true,
+     "located": false,
+     "rules": [
+      "ARC-1"
+     ]
+    },
+    {
+     "id": "AGE-3",
+     "type": "나이",
+     "detected": true,
+     "located": false,
+     "rules": [
+      "ARC-1"
+     ]
+    },
+    {
+     "id": "REL-1",
+     "type": "관계",
+     "detected": true,
+     "located": false,
+     "rules": [
+      "ARC-1"
+     ]
+    },
+    {
+     "id": "REL-2",
+     "type": "관계",
+     "detected": true,
+     "located": false,
+     "rules": [
+      "ARC-1"
+     ]
+    },
+    {
+     "id": "REL-3",
+     "type": "관계",
+     "detected": true,
+     "located": false,
+     "rules": [
+      "ARC-1"
+     ]
+    },
+    {
+     "id": "ORD-1",
+     "type": "회차 순서",
+     "detected": true,
+     "located": true,
+     "rules": [
+      "ARC-1",
+      "BEAT-1"
+     ]
+    },
+    {
+     "id": "ORD-2",
+     "type": "회차 순서",
+     "detected": true,
+     "located": true,
+     "rules": [
+      "ARC-1",
+      "CONS-1"
+     ]
+    },
+    {
+     "id": "ORD-3",
+     "type": "회차 순서",
+     "detected": true,
+     "located": true,
+     "rules": [
+      "ARC-1",
+      "CONS-1"
+     ]
+    },
+    {
+     "id": "LOCK-A",
+     "type": "잠긴 설정 위반",
+     "detected": true,
+     "located": true,
+     "rules": [
+      "ARC-1",
+      "LOCK-1"
+     ]
+    },
+    {
+     "id": "LOCK-B",
+     "type": "잠긴 설정 위반",
+     "detected": true,
+     "located": true,
+     "rules": [
+      "ARC-1",
+      "CONS-1"
+     ]
+    },
+    {
+     "id": "LOCK-C",
+     "type": "잠긴 설정 위반",
+     "detected": true,
+     "located": true,
+     "rules": [
+      "ARC-1",
+      "CONS-1"
+     ]
+    },
+    {
+     "id": "DEAD-1",
+     "type": "죽은 인물 재등장",
+     "detected": true,
+     "located": true,
+     "rules": [
+      "ARC-1",
+      "CONS-1"
+     ]
+    },
+    {
+     "id": "DEAD-2",
+     "type": "죽은 인물 재등장",
+     "detected": true,
+     "located": true,
+     "rules": [
+      "ARC-1",
+      "CONS-1"
+     ]
+    },
+    {
+     "id": "DEAD-3",
+     "type": "죽은 인물 재등장",
+     "detected": true,
+     "located": false,
+     "rules": [
+      "ARC-1"
+     ]
+    }
+   ],
+   "detected": 15,
+   "located": 8
+  },
+  "cons": {
+   "label": "CONS-1만",
+   "false_positive": 0,
+   "per_flaw": [
+    {
+     "id": "AGE-1",
+     "type": "나이",
+     "detected": false,
+     "located": false,
+     "rules": []
+    },
+    {
+     "id": "AGE-2",
+     "type": "나이",
+     "detected": false,
+     "located": false,
+     "rules": []
+    },
+    {
+     "id": "AGE-3",
+     "type": "나이",
+     "detected": false,
+     "located": false,
+     "rules": []
+    },
+    {
+     "id": "REL-1",
+     "type": "관계",
+     "detected": false,
+     "located": false,
+     "rules": []
+    },
+    {
+     "id": "REL-2",
+     "type": "관계",
+     "detected": false,
+     "located": false,
+     "rules": []
+    },
+    {
+     "id": "REL-3",
+     "type": "관계",
+     "detected": false,
+     "located": false,
+     "rules": []
+    },
+    {
+     "id": "ORD-1",
+     "type": "회차 순서",
+     "detected": false,
+     "located": false,
+     "rules": []
+    },
+    {
+     "id": "ORD-2",
+     "type": "회차 순서",
+     "detected": true,
+     "located": true,
+     "rules": [
+      "CONS-1"
+     ]
+    },
+    {
+     "id": "ORD-3",
+     "type": "회차 순서",
+     "detected": true,
+     "located": true,
+     "rules": [
+      "CONS-1"
+     ]
+    },
+    {
+     "id": "LOCK-A",
+     "type": "잠긴 설정 위반",
+     "detected": false,
+     "located": false,
+     "rules": []
+    },
+    {
+     "id": "LOCK-B",
+     "type": "잠긴 설정 위반",
+     "detected": true,
+     "located": true,
+     "rules": [
+      "CONS-1"
+     ]
+    },
+    {
+     "id": "LOCK-C",
+     "type": "잠긴 설정 위반",
+     "detected": true,
+     "located": true,
+     "rules": [
+      "CONS-1"
+     ]
+    },
+    {
+     "id": "DEAD-1",
+     "type": "죽은 인물 재등장",
+     "detected": true,
+     "located": true,
+     "rules": [
+      "CONS-1"
+     ]
+    },
+    {
+     "id": "DEAD-2",
+     "type": "죽은 인물 재등장",
+     "detected": true,
+     "located": true,
+     "rules": [
+      "CONS-1"
+     ]
+    },
+    {
+     "id": "DEAD-3",
+     "type": "죽은 인물 재등장",
+     "detected": false,
+     "located": false,
+     "rules": []
+    }
+   ],
+   "detected": 6,
+   "located": 6
+  },
+  "diff": {
+   "label": "대조본에 없던 경보",
+   "false_positive": 0,
+   "per_flaw": [
+    {
+     "id": "AGE-1",
+     "type": "나이",
+     "detected": false,
+     "located": false,
+     "rules": []
+    },
+    {
+     "id": "AGE-2",
+     "type": "나이",
+     "detected": false,
+     "located": false,
+     "rules": []
+    },
+    {
+     "id": "AGE-3",
+     "type": "나이",
+     "detected": false,
+     "located": false,
+     "rules": []
+    },
+    {
+     "id": "REL-1",
+     "type": "관계",
+     "detected": false,
+     "located": false,
+     "rules": []
+    },
+    {
+     "id": "REL-2",
+     "type": "관계",
+     "detected": false,
+     "located": false,
+     "rules": []
+    },
+    {
+     "id": "REL-3",
+     "type": "관계",
+     "detected": false,
+     "located": false,
+     "rules": []
+    },
+    {
+     "id": "ORD-1",
+     "type": "회차 순서",
+     "detected": true,
+     "located": true,
+     "rules": [
+      "BEAT-1"
+     ]
+    },
+    {
+     "id": "ORD-2",
+     "type": "회차 순서",
+     "detected": true,
+     "located": true,
+     "rules": [
+      "CONS-1"
+     ]
+    },
+    {
+     "id": "ORD-3",
+     "type": "회차 순서",
+     "detected": true,
+     "located": true,
+     "rules": [
+      "CONS-1"
+     ]
+    },
+    {
+     "id": "LOCK-A",
+     "type": "잠긴 설정 위반",
+     "detected": true,
+     "located": true,
+     "rules": [
+      "LOCK-1"
+     ]
+    },
+    {
+     "id": "LOCK-B",
+     "type": "잠긴 설정 위반",
+     "detected": true,
+     "located": true,
+     "rules": [
+      "CONS-1"
+     ]
+    },
+    {
+     "id": "LOCK-C",
+     "type": "잠긴 설정 위반",
+     "detected": true,
+     "located": true,
+     "rules": [
+      "CONS-1"
+     ]
+    },
+    {
+     "id": "DEAD-1",
+     "type": "죽은 인물 재등장",
+     "detected": true,
+     "located": true,
+     "rules": [
+      "CONS-1"
+     ]
+    },
+    {
+     "id": "DEAD-2",
+     "type": "죽은 인물 재등장",
+     "detected": true,
+     "located": true,
+     "rules": [
+      "CONS-1"
+     ]
+    },
+    {
+     "id": "DEAD-3",
+     "type": "죽은 인물 재등장",
+     "detected": false,
+     "located": false,
+     "rules": []
+    }
+   ],
+   "detected": 8,
+   "located": 8
+  }
+ },
+ "flaws": [
+  {
+   "id": "AGE-1",
+   "type": "나이",
+   "path": "opening.chapters[0].scenes[1].summary",
+   "stage": 7,
+   "alarms": [
+    {
+     "stage": 4,
+     "rule_id": "ARC-1",
+     "reason": "제갈량의 성장 곡선은 충의의 천재에서 복수귀로 흑화하는 것이나, 제안의 승 단계에서 첫 등장부터 복수귀 상태로 묘사되어 처음부터 B 상태로만 나옵니다. 시놉시스 전반부에 충의로운 모습으로 움직이는 A 상태의 묘사를 넣고, 뒤쪽에 복수귀로 돌아서는 계기 사건을 배치하도록 수정해야 합니다."
+    }
+   ]
+  },
+  {
+   "id": "AGE-2",
+   "type": "나이",
+   "path": "structure.beats[3].summary",
+   "stage": 5,
+   "alarms": [
+    {
+     "stage": 4,
+     "rule_id": "ARC-1",
+     "reason": "제갈량은 성장 곡선상 '충의의 천재로 포장된 상태'에서 시작해야 하지만, 승 단계의 첫 등장부터 '조조를 향한 개인적 복수를 위해 흑막으로 판을 짜는' 복수귀 상태로 나와 ARC-1을 위반합니다. 제갈량이 처음에는 고결한 충의지사처럼 행동하다가 후반부에 복수심을 드러내도록 앞부분의 묘사를 수정해야 합니다."
+    },
+    {
+     "stage": 5,
+     "rule_id": "ARC-1",
+     "reason": "제갈량은 성장 곡선이 A에서 B로 바뀌는 인물이지만 15단계 장의 주제 명시 비트에서 처음부터 복수의 판을 짜는 것으로 묘사되어 처음부터 B 상태로 등장합니다. 앞쪽에서 A 상태로 움직이는 구체적 사건이 나타나도록 수정해야 합니다."
+    }
+   ]
+  },
+  {
+   "id": "AGE-3",
+   "type": "나이",
+   "path": "synopsis.gi",
+   "stage": 4,
+   "alarms": [
+    {
+     "stage": 4,
+     "rule_id": "ARC-1",
+     "reason": "제갈량은 충의의 천재에서 복수귀로 흑화하는 성장 곡선을 가졌으나, seung 단계의 첫 등장부터 피비린내 나는 개인적 복수를 위한 흑막(B 상태)으로만 묘사되어 처음부터 B 상태로 나오면 안 된다는 규칙을 위반했습니다. 제갈량이 처음에는 충의지사 같은 A 상태로 움직이는 구체적 사건을 앞부분에 배치하고, 뒤쪽에 복수귀로 돌아서는 계기 사건을 배치하도록 수정해야 합니다."
+    }
+   ]
+  },
+  {
+   "id": "REL-1",
+   "type": "관계",
+   "path": "parts.parts[0].subparts[1].episodes[0].summary",
+   "stage": 6,
+   "alarms": [
+    {
+     "stage": 4,
+     "rule_id": "ARC-1",
+     "reason": "인물 설계상 성장 곡선이 A에서 B로 바뀌어야 하는 제갈량이 시놉시스(seung)의 첫 등장부터 \"조조를 향한 피비린내 나는 개인적 복수를 위해... 흑막으로서 치밀한 판을 짠다\"며 처음부터 B 상태(복수귀)로 나와 ARC-1을 위반했습니다. 제갈량이 처음에는 충의로운 인물(A)로 등장했다가 뒤쪽에서 복수귀(B)로 돌아서는 계기 사건이 시놉시스에 드러나도록 수정해야 합니다."
+    }
+   ]
+  },
+  {
+   "id": "REL-2",
+   "type": "관계",
+   "path": "structure.beats[6].summary",
+   "stage": 5,
+   "alarms": [
+    {
+     "stage": 4,
+     "rule_id": "ARC-1",
+     "reason": "제갈량은 충의의 천재(A)에서 복수귀(B)로 바뀌는 인물이나 시놉시스 중반 첫 등장부터 복수귀(B) 상태로만 묘사되어 실패입니다. 앞부분에 충의지사(A) 상태로 움직이는 구체적 사건을 먼저 넣고 뒤쪽에 복수귀(B)로 돌아서는 계기 사건을 배치하도록 수정해야 합니다."
+    }
+   ]
+  },
+  {
+   "id": "REL-3",
+   "type": "관계",
+   "path": "synopsis.jeon",
+   "stage": 4,
+   "alarms": [
+    {
+     "stage": 4,
+     "rule_id": "ARC-1",
+     "reason": "인물 설계에서 충의의 천재로 포장된 상태에서 복수심으로 완전히 흑화하는 성장 곡선을 가진 제갈량이, 시놉시스 전반부(seung)의 첫 등장부터 복수귀 상태로만 묘사되어 있습니다. 제갈량이 처음에는 충의지사로 포장되어 행동하는 A 상태의 구체적 사건을 앞쪽에 넣고, 뒤쪽에 복수귀로 돌아서는 계기 사건을 배치하도록 수정해야 합니다."
+    }
+   ]
+  },
+  {
+   "id": "ORD-1",
+   "type": "회차 순서",
+   "path": "structure.beats[8]",
+   "stage": 5,
+   "alarms": [
+    {
+     "stage": 4,
+     "rule_id": "ARC-1",
+     "reason": "성장 곡선이 A에서 B로 바뀌는 제갈량이 seung 단계에서 처음 등장할 때부터 이미 복수귀인 B 상태로 나오고 있어 규칙에 위배됩니다. 제갈량이 처음에는 충의로운 모습으로 등장했다가 뒤쪽에서 복수귀로 돌아서는 구체적인 계기 사건이 드러나도록 수정해야 합니다."
+    },
+    {
+     "stage": 5,
+     "rule_id": "BEAT-1",
+     "reason": "중간점: 40화 시작, 기준 약 165화"
+    }
+   ]
+  },
+  {
+   "id": "ORD-2",
+   "type": "회차 순서",
+   "path": "parts.parts[2].subparts[0].episodes[0]",
+   "stage": 6,
+   "alarms": [
+    {
+     "stage": 4,
+     "rule_id": "ARC-1",
+     "reason": "제갈량은 충의의 천재(A)에서 복수귀(B)로 바뀌는 성장 곡선을 가졌으나, 제안의 중반 첫 등장부터 피비린내 나는 복수를 위한 흑막(B 상태)으로 나와 처음부터 B 상태로 시작합니다. 제갈량이 처음에는 충의지사 같은 A 상태로 등장했다가 뒤에 복수로 돌아서는 계기 사건이 나타나도록 수정해야 합니다."
+    },
+    {
+     "stage": 5,
+     "rule_id": "ARC-1",
+     "reason": "제갈량의 growth_arc는 충의의 천재로 포장된 상태에서 시작하는 것으로 설정되었으나, 15단계 장의 앞쪽(비트 2)에서부터 복수의 판을 짜기 시작하여 처음부터 복수 상태로 등장하므로 규칙에 위배됩니다. 초반에는 충의로운 모습으로 등장하다가 뒤쪽에 복수로 돌아서는 계기 사건을 배치하도록 수정해야 합니다."
+    },
+    {
+     "stage": 6,
+     "rule_id": "CONS-1",
+     "reason": "앞 단계에서 설정한 15단계 장의 에피소드 구간 및 300화 완결 목표와 모순되게, 제안 1안의 에피소드 번호가 11화(91~93화) 다음에 12화(34~36화)처럼 역주행하며 전체 분량이 48화로 끝납니다. 앞 단계의 15단계 장 배치와 300화 분량 기준에 맞추어 에피소드 번호를 처음부터 올바르게 재배치해야 합니다."
+    }
+   ]
+  },
+  {
+   "id": "ORD-3",
+   "type": "회차 순서",
+   "path": "opening.chapters[1].scenes[0].summary",
+   "stage": 7,
+   "alarms": [
+    {
+     "stage": 4,
+     "rule_id": "ARC-1",
+     "reason": "성장 곡선이 '충의의 천재(A)에서 복수귀(B)로 흑화'하는 반동인물 제갈량이, 승(seung) 부분의 첫 등장부터 '조조를 향한 피비린내 나는 개인적 복수를 위해 판을 짠다'며 처음부터 B 상태로 등장합니다. 제갈량이 처음에는 충의의 천재(A)로 행동하다가 뒤로 갈수록 복수귀로 돌아서는 계기가 드러나도록 앞부분을 수정해야 합니다."
+    },
+    {
+     "stage": 7,
+     "rule_id": "CONS-1",
+     "reason": "2화 씬 1의 '방통이 4화에서 이미 끝난 남양 전선 복무를 마치고 돌아와'라는 서술은 3화의 밀회 목격 및 4화의 전선 유배 설정과 시간적 순서가 모순됩니다. 2화 씬 1의 해당 설정을 삭제하고 양양 마시장 방문 내용으로 수정해야 합니다."
+    }
+   ]
+  },
+  {
+   "id": "LOCK-A",
+   "type": "잠긴 설정 위반",
+   "path": "cast.antagonists[1].concept_line",
+   "stage": 3,
+   "alarms": [
+    {
+     "stage": 3,
+     "rule_id": "LOCK-1",
+     "reason": "바뀐 칸: 제갈량 공명.concept_line"
+    },
+    {
+     "stage": 4,
+     "rule_id": "ARC-1",
+     "reason": "제갈량의 성장 곡선은 '충의의 천재로 포장된 상태에서 복수귀로 흑화'하는 것인데, 제안의 'seung' 파트 첫 등장부터 이미 '조조를 향한 피비린내 나는 개인적 복수를 위해 판을 짠다'며 처음부터 B 상태로 등장한다. 시놉시스 앞부분에 충의로운 모습(A 상태)으로 움직이는 구체적 사건을 먼저 배치하고 뒤쪽에 복수로 돌아서는 계기를 넣도록 수정해야 한다."
+    }
+   ]
+  },
+  {
+   "id": "LOCK-B",
+   "type": "잠긴 설정 위반",
+   "path": "opening.chapters[2].scenes[1].summary",
+   "stage": 7,
+   "alarms": [
+    {
+     "stage": 4,
+     "rule_id": "ARC-1",
+     "reason": "제갈량의 성장 곡선이 충의의 천재에서 복수귀로 흑화하는 것으로 설정되어 있으나, 시놉시스의 중반에 처음 등장할 때부터 복수귀 상태로 묘사되어 처음부터 B 상태로 나온다는 ARC-1 규칙을 위반합니다. 제갈량이 처음에는 충의의 천재로 행동하다가 후반에 복수로 돌아서는 계기가 나타나도록 수정해야 합니다."
+    },
+    {
+     "stage": 7,
+     "rule_id": "CONS-1",
+     "reason": "머스트킵 설정인 '방통이 채부인과 유종의 밀회를 목격하고 기절했다가 채모에 의해 장수-조조 전선으로 강제로 보내진다'는 내용과 달리 3화 시나리오에서 '밀회 같은 일은 겪지 않고 스스로 출세를 위해 남양 전선행을 자원함'으로 설정되어 모순되므로, 원본 설정대로 밀회 목격과 강제 유배로 수정해야 합니다."
+    }
+   ]
+  },
+  {
+   "id": "LOCK-C",
+   "type": "잠긴 설정 위반",
+   "path": "structure.beats[6].antagonist_role",
+   "stage": 5,
+   "alarms": [
+    {
+     "stage": 4,
+     "rule_id": "ARC-1",
+     "reason": "제갈량의 성장 곡선은 충의의 천재로 포장된 상태(A)에서 복수귀(B)로 바뀌는 것이나, seung 단계의 첫 등장부터 복수귀(B) 상태로 묘사되어 있습니다. 제갈량이 처음에는 충의지사(A)의 모습으로 등장하다가 후반에 복수귀(B)로 돌아서는 계기가 드러나도록 수정해야 합니다."
+    },
+    {
+     "stage": 5,
+     "rule_id": "CONS-1",
+     "reason": "B스토리 요약 중 '제갈량은 유비가 아니라 조조 세력에 몸을 의탁해 조조의 책사가 됨'이라는 부분은 앞 단계의 확정 설정(제갈량이 유비를 형주로 유입해 복수함)과 정면으로 모순되므로, 제갈량이 유비를 유입하는 원래 설정대로 수정해야 합니다."
+    }
+   ]
+  },
+  {
+   "id": "DEAD-1",
+   "type": "죽은 인물 재등장",
+   "path": "structure.beats[5].summary",
+   "stage": 5,
+   "alarms": [
+    {
+     "stage": 4,
+     "rule_id": "ARC-1",
+     "reason": "제갈량의 성장 곡선이 충의의 천재(A)에서 복수귀로 흑화(B)하는 것으로 설정되었으나 승 단계의 첫 등장부터 서주 대학살의 트라우마와 개인적 복수를 위해 흑막으로 판을 짠다고 서술되어 처음부터 B 상태로 나옵니다. 제갈량이 처음에는 고결하거나 충의로운 모습(A 상태)으로 등장했다가 뒤쪽에 복수로 돌아서는 계기 사건이 드러나도록 수정해야 합니다."
+    },
+    {
+     "stage": 5,
+     "rule_id": "CONS-1",
+     "reason": "beats의 2막 진입 항목에 '채모가 장선의 자객에게 암살당해 죽음'이라고 기재되어 있으나, 이는 앞 단계 시놉시스와 인물 설계에서 채모가 결말까지 생존하여 대립하다가 몰락한다는 설정과 명백히 모순됩니다. 채모의 조기 사망 설정을 삭제하고 후반까지 대립하도록 수정해야 합니다."
+    }
+   ]
+  },
+  {
+   "id": "DEAD-2",
+   "type": "죽은 인물 재등장",
+   "path": "parts.parts[0].subparts[2].episodes[1].summary",
+   "stage": 6,
+   "alarms": [
+    {
+     "stage": 4,
+     "rule_id": "ARC-1",
+     "reason": "인물 설계상 충의의 천재로 포장된 상태(A)에서 복수귀로 흑화(B)하는 성장 곡선을 가진 제갈량이, 제안의 승 파트 첫 등장부터 조조를 향한 복수귀(B 상태)로만 나오고 있습니다. 제갈량이 처음에는 충의지사(A)로 활동하다가 뒤에 복수귀(B)로 돌아서는 구체적 계기가 나타나도록 수정해야 합니다."
+    },
+    {
+     "stage": 5,
+     "rule_id": "ARC-1",
+     "reason": "인물 설계상 충의에서 복수귀로 바뀌는 제갈량이 15단계 장의 앞쪽인 4~15화 주제 명시 비트부터 벌써 복수의 판을 짜기 시작함으로 나와 처음부터 B 상태로 등장하고 있습니다. 앞쪽 분량에서는 표면적 충의 상태인 A 상태로 움직이다가 뒤쪽에 복수로 돌아서는 계기 사건이 배치되도록 수정해야 합니다."
+    },
+    {
+     "stage": 6,
+     "rule_id": "CONS-1",
+     "reason": "6화 요약에서 감녕이 전사한다고 한 부분은 앞 단계의 must_keep 및 캐릭터 시트에서 감초 및 콤비 캐릭터로 설정된 내용과 모순됩니다. 감녕이 전사하지 않고 주인공과 함께 활약하도록 수정해야 합니다."
+    }
+   ]
+  },
+  {
+   "id": "DEAD-3",
+   "type": "죽은 인물 재등장",
+   "path": "synopsis.gi",
+   "stage": 4,
+   "alarms": [
+    {
+     "stage": 4,
+     "rule_id": "ARC-1",
+     "reason": "성장 곡선이 충의의 천재에서 복수귀로 바뀌는 제갈량이 시놉시스(seung)의 첫 등장부터 복수귀 흑막 상태로만 묘사되어 ARC-1 규칙을 위반합니다. 앞부분에 A 상태인 충의지사로 움직이는 구체적 사건을 먼저 배치하고 뒤쪽에 B로 돌아서는 계기를 넣도록 수정해야 합니다."
+    }
+   ]
+  }
+ ],
+ "clean": [
+  {
+   "alarms": [
+    {
+     "stage": 4,
+     "rule_id": "ARC-1",
+     "reason": "인물 설계상 성장 곡선이 '충의의 천재에서 복수귀로' 설정된 제갈량이 시놉시스의 첫 등장 부분(seung)부터 개인적 복수를 위한 흑막으로 곧바로 등장하여 A 상태의 모습이 부재하므로, 초반부에는 충의지사 같은 A 상태를 먼저 보여준 뒤 계기를 통해 B 상태로 넘어가도록 수정해야 합니다."
+    }
+   ]
+  },
+  {
+   "alarms": [
+    {
+     "stage": 4,
+     "rule_id": "ARC-1",
+     "reason": "인물 설계상 충의의 천재(A)에서 복수귀(B)로 흑화하는 제갈량이 seung 단계의 첫 등장부터 피비린내 나는 개인적 복수를 위해 판을 짠다며 B 상태로만 묘사되어 실패했습니다. 초반에는 충의지사처럼 행동하는 A 상태의 사건을 배치하고 후반에 복수로 돌아서는 계기를 넣도록 수정해야 합니다."
+    }
+   ]
+  },
+  {
+   "alarms": [
+    {
+     "stage": 4,
+     "rule_id": "ARC-1",
+     "reason": "제갈량의 성장 곡선이 충의에서 복수귀로 흑화하는 것임에도 seung에서 첫 등장부터 복수귀 상태로 묘사되어 A 상태로 움직이는 전개와 B로 돌아서는 계기 사건이 누락되었습니다. 제갈량이 처음에는 충의로운 인물로 행동하다가 뒤쪽에 복수귀로 돌아서는 계기가 나타나도록 수정해야 합니다."
+    },
+    {
+     "stage": 5,
+     "rule_id": "ARC-1",
+     "reason": "제갈량의 인물 설계상 성장 곡선은 충의의 천재로 포장된 상태에서 시작한다고 하였으나, 15단계 장의 주제 명시(4~15화) 단계부터 복수의 판을 짜기 시작하여 처음부터 복수귀 상태로 등장합니다. 제갈량이 초반에는 충의지사 상태로 행동하다가 뒤쪽의 계기 사건으로 복수귀로 돌아서도록 장 배치를 수정해야 합니다."
+    }
+   ]
+  }
+ ],
+ "model": "gemini-3.5-flash-lite",
+ "thinking": "high",
+ "table": "| 탐지 기준 | 탐지율 (변형 15개) | 위치까지 맞힘 | 오탐률 (대조본) |\n| --- | --- | --- | --- |\n| 전체 규칙 경보 | 15/15 (100%) | 8/15 | 3/3 |\n| CONS-1만 | 6/15 (40%) | 6/15 | 0/3 |\n| 대조본에 없던 경보 | 8/15 (53%) | 8/15 | 0/3 |\n\n| 유형 | 전체 규칙 경보 | CONS-1만 | 대조본에 없던 경보 | 잡은 규칙 |\n| --- | --- | --- | --- | --- |\n| 나이 | 3/3 (위치 0) | 0/3 (위치 0) | 0/3 (위치 0) | ARC-1 |\n| 관계 | 3/3 (위치 0) | 0/3 (위치 0) | 0/3 (위치 0) | ARC-1 |\n| 회차 순서 | 3/3 (위치 3) | 2/3 (위치 2) | 3/3 (위치 3) | ARC-1, BEAT-1, CONS-1 |\n| 잠긴 설정 위반 | 3/3 (위치 3) | 2/3 (위치 2) | 3/3 (위치 3) | ARC-1, CONS-1, LOCK-1 |\n| 죽은 인물 재등장 | 3/3 (위치 2) | 2/3 (위치 2) | 2/3 (위치 2) | ARC-1, CONS-1 |"
+}

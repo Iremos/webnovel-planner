@@ -10,9 +10,9 @@
 <header>
   <div class="brand">웹소설 기획 초안 에이전트 <span class="tag">본문은 쓰지 않습니다</span></div>
   <div class="head-actions">
-    <select id="projectSel"></select>
-    <button id="newBtn">새 작품</button>
-    <button id="demoBtn" class="ghost">예시 보기 (키 없이)</button>
+    <select id="projectSel" aria-label="작품 고르기"></select>
+    <button id="newBtn" class="ghost">새 작품</button>
+    <button id="replayBtn">예시 대화 재생 (키 없이)</button>
     <button id="keyBtn" class="ghost">키 설정</button>
   </div>
 </header>
@@ -20,38 +20,76 @@
 <dialog id="keyDlg">
   <form method="dialog">
     <h3>API 키 (BYOK)</h3>
-    <p class="muted">키는 이 브라우저 탭에만 보관되고, 요청마다 서버로 보내져 그 요청 동안만 쓰입니다. 서버는 키를 저장하거나 기록하지 않습니다. 불안하면 저장소를 받아 로컬에서 실행하세요.</p>
+    <p class="muted">키는 이 브라우저 탭에만 보관되고, 요청마다 서버로 보내져 그 요청 동안만 쓰입니다. 서버는 키를 저장하거나 기록하지 않습니다. 키가 없어도 안내(코드 계산)와 예시 대화 재생은 됩니다.</p>
     <label>모델 <select id="provider"><option value="claude">Claude (Opus 5.5)</option><option value="gemini">Gemini (3.5 Flash-Lite)</option></select></label>
     <label>키 <input id="apiKey" type="password" placeholder="sk-ant-... 또는 Gemini 키" autocomplete="off"></label>
     <menu><button value="cancel" class="ghost">닫기</button><button id="keySave" value="ok">저장</button></menu>
   </form>
 </dialog>
 
-<dialog id="newDlg">
-  <form method="dialog" id="newForm">
-    <h3>새 작품</h3>
-    <label>가제 <input name="title" required></label>
-    <label>장르 <input name="genre" placeholder="대체역사, 현대 판타지..." required></label>
-    <label>목표 회차 <input name="target_episodes" type="number" value="300"></label>
-    <label>아이디어 메모 <textarea name="idea" rows="5" required></textarea></label>
-    <menu><button value="cancel" class="ghost">닫기</button><button value="ok">만들기</button></menu>
+<section id="start" hidden>
+  <form id="startForm">
+    <h2>한 줄 아이디어에서 시작하기</h2>
+    <p class="muted">제목·장르·한 줄이면 됩니다. 나머지는 에이전트가 하나씩 묻고, 선택지를 보여 주고, 작가가 고릅니다.</p>
+    <label>가제 <input name="title" required placeholder="삼국지 방통이 싸가지를 숨김"></label>
+    <label>장르 <input name="genre" required placeholder="대체역사, 현대 판타지, 로맨스 판타지…"></label>
+    <label>한 줄 아이디어 <input name="idea" required placeholder="현대인이 방통으로 환생해 형주 권력 다툼에서 살아남는다"></label>
+    <details><summary>목표 회차 (기본 300화)</summary><label>목표 회차 <input name="target_episodes" type="number" value="300" min="30" max="2000"></label></details>
+    <div class="row"><button>시작</button><button type="button" id="startReplay" class="ghost">먼저 예시 대화 보기</button></div>
   </form>
-</dialog>
+</section>
 
-<main>
-  <nav id="stages"></nav>
-  <section id="panel"><div class="empty">오른쪽 위에서 작품을 고르거나, <b>예시 보기</b>를 눌러 미리 돌려둔 결과를 보세요.</div></section>
-  <aside id="side">
-    <h4>수정 요청 에이전트</h4>
-    <p class="muted">예: "채모를 더 입체적으로", "기폭제를 10화 안으로 당겨줘". 잠긴 칸은 바꾸지 않습니다.</p>
-    <textarea id="editReq" rows="3"></textarea>
-    <button id="editBtn">요청</button>
-    <div id="editLog"></div>
-    <h4>버전 기록</h4>
-    <ol id="versions" class="versions"></ol>
-  </aside>
+<main id="work" hidden>
+  <section id="chat">
+    <div id="replayBar" hidden>
+      <span id="replayInfo">예시 대화</span>
+      <button id="rpNext">다음 ▶</button>
+      <button id="rpAuto" class="ghost">자동 재생</button>
+      <button id="rpEnd" class="ghost">끝까지</button>
+      <button id="rpExit" class="ghost">나가기</button>
+    </div>
+    <div id="log" aria-live="polite"></div>
+    <form id="composer">
+      <div id="focusChip" hidden></div>
+      <textarea id="say" rows="2" placeholder="하고 싶은 말, 넣고 싶은 설정, 고칠 점… (Enter 보내기, Shift+Enter 줄바꿈)"></textarea>
+      <button id="sendBtn">보내기</button>
+    </form>
+  </section>
+
+  <section id="board">
+    <div class="board-head">
+      <div><h2 id="bTitle"></h2><div id="bMeta" class="muted"></div></div>
+      <div class="progress"><div id="progressBar"></div><span id="progressText"></span></div>
+    </div>
+    <div id="stageChips" class="chips"></div>
+
+    <div class="card" data-path="selling_point">
+      <h3>셀링포인트 · 로그라인</h3>
+      <div id="spBox"></div>
+    </div>
+
+    <div class="card">
+      <h3>인물 <span class="muted small">누르면 그 인물부터 구체화</span></h3>
+      <div id="castBox" class="cast"></div>
+    </div>
+
+    <div class="card">
+      <h3 id="tlTitle">300화 타임라인 <span class="muted small">장을 누르면 그 장부터</span></h3>
+      <div id="timeline"></div>
+      <div id="beatInfo" class="muted small"></div>
+    </div>
+
+    <div class="card">
+      <h3>에피소드 <span class="muted small">누르면 기승전결을 같이 편집</span></h3>
+      <div id="epBox"></div>
+    </div>
+
+    <div class="card" data-path="synopsis">
+      <h3>시놉시스</h3>
+      <div id="synBox"></div>
+    </div>
+  </section>
 </main>
-<div id="busy" hidden><div class="spinner"></div><div id="busyText">생각 중...</div></div>
 <script src="/static/app.js"></script>
 </body>
 </html>

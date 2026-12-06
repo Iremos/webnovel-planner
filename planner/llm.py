@@ -121,14 +121,21 @@ def _gemini_structured(system: str, user: str, schema: type[T]) -> T:
         response_json_schema=schema.model_json_schema(),
         thinking_config=types.ThinkingConfig(thinking_level=GEMINI_THINKING.upper()) if GEMINI_THINKING else None,
     )
-    for attempt in range(4):
+    tries = 8
+    for attempt in range(tries):
         try:
             resp = gclient.models.generate_content(model=GEMINI_MODEL, contents=user, config=config)
-            break
+            if resp.text or attempt >= 3:
+                break
+            time.sleep(5)  # 빈 응답도 가끔 나온다: 한 번 더
         except errors.ServerError:  # 503 등 일시적 과부하: 잠시 기다렸다가 다시
-            if attempt == 3:
+            if attempt >= 3:
                 raise
             time.sleep(15 * (attempt + 1))
+        except errors.ClientError as e:  # 429: 분당 요청 한도. 알려 준 만큼 기다렸다가 다시
+            if getattr(e, "code", None) != 429 or attempt == tries - 1:
+                raise
+            time.sleep(35 + 5 * attempt)
     um = getattr(resp, "usage_metadata", None)
     if um is not None:
         Usage.input_tokens += um.prompt_token_count or 0

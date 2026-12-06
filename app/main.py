@@ -15,9 +15,10 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from planner import llm
-from planner.agent import propose, summarize_for_memory
+from planner.agent import _restore_locks, propose, summarize_for_memory
 from planner.bible import Store
 from planner.editor import edit
+from planner.guide import check_episode_plan, guide, rule_based, completeness
 from planner.importer import clean_sheet, import_docs, text_of
 from planner.rules import RULES
 from planner.schemas import STAGES, ProjectSettings
@@ -202,7 +203,68 @@ class EditIn(BaseModel):
 def bible_edit(pid: str, body: EditIn,
                x_llm_provider: str | None = Header(None), x_llm_key: str | None = Header(None)):
     use_key(x_llm_provider, x_llm_key)
-    return _llm_errors(edit, store, pid, body.request)
+    before = store.load(pid)
+    out = _llm_errors(edit, store, pid, body.request)
+    after_edit(pid, before, out)
+    return out
+
+
+def after_edit(pid: str, before: dict, out: dict) -> None:
+    """수정 요청 뒤: 작가가 쓴 인물 칸을 되돌리고, 바뀐 에피소드 기승전결을 코드 규칙으로 검사해 남긴다."""
+    b = store.load(pid)
+    notes = []
+    if b.get("cast"):
+        fixed = _restore_locks(3, b["cast"], b)
+        if fixed:
+            notes.append("작가 칸 복원: " + ", ".join(fixed[:6]))
+    changed = [k for k, v in (b.get("episode_plans") or {}).items() if (before.get("episode_plans") or {}).get(k) != v]
+    checks = {}
+    for k in changed:
+        try:
+            checks[k] = check_episode_plan(b, k)
+        except (KeyError, TypeError, AttributeError) as e:
+            checks[k] = [{"rule_id": "FORMAT", "passed": False, "severity": "fail", "reason": f"기승전결 형식이 맞지 않음: {e}"}]
+        b.setdefault("stage_reports", {})[f"episode_plans.{k}"] = checks[k]
+    if notes or changed:
+        store.replace(pid, b, "agent", "수정 뒤 검사" + (" · " + "; ".join(notes) if notes else ""))
+    out["checks"] = checks
+    out["restored"] = notes
+
+
+class GuideIn(BaseModel):
+    user_input: str = ""
+    focus: str = ""
+    history: list[dict] = []
+
+
+@app.post("/api/projects/{pid}/guide")
+def project_guide(pid: str, body: GuideIn,
+                  x_llm_provider: str | None = Header(None), x_llm_key: str | None = Header(None)):
+    """다음 할 일 안내. 키가 없으면 코드만으로 만든 안내를 돌려준다(동작은 같고 설명만 단순)."""
+    try:
+        b = store.load(pid)
+    except KeyError:
+        raise HTTPException(404)
+    pending = {s: p for s in STAGES if (p := store.load_proposal(pid, s))}
+    if x_llm_provider:
+        llm.REQUEST_PROVIDER.set(x_llm_provider)
+    if x_llm_key:
+        llm.REQUEST_API_KEY.set(x_llm_key)
+    if not (x_llm_key or llm.is_mock() or _server_has_key(x_llm_provider)):
+        return {"turn": rule_based(b, pending, body.focus, body.user_input).model_dump(), "completeness": completeness(b, pending)}
+    try:
+        return guide(b, pending, body.user_input, body.focus, body.history)
+    except Exception:  # 안내는 실패해도 흐름이 끊기지 않게 코드 안내로 대신한다
+        return {"turn": rule_based(b, pending, body.focus, body.user_input).model_dump(), "completeness": completeness(b, pending)}
+
+
+@app.get("/api/demo_session")
+def demo_session():
+    """키 없이 보는 예시 대화: 미리 기록해 둔 대화를 그대로 재생한다."""
+    p = ROOT / "examples" / "demo_session.json"
+    if not p.exists():
+        raise HTTPException(404, "예시 대화가 아직 없습니다")
+    return json.loads(p.read_text(encoding="utf-8"))
 
 
 @app.get("/api/projects/{pid}/versions/{no}")

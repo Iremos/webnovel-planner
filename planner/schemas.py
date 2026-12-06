@@ -32,6 +32,7 @@ class SellingPoint(BaseModel):
     differentiator: str = Field(description="같은 장르 작품과 다른 점")
     target_reader: str = Field(description="주 독자층과 그들이 원하는 것")
     why: str = Field(description="이 안을 제안하는 근거 (작가 아이디어의 어느 부분에서 나왔는지)")
+    prob: float = Field(default=0.0, description="Verbalized Sampling 일 때만: 이 아이디어에 대해 이 안이 나올 확률(0~1). 기본 모드에서는 0")
 
 
 class SellingPointOptions(BaseModel):
@@ -44,10 +45,23 @@ class LoglineOption(BaseModel):
     logline: str = Field(description="로그라인: 상상력을 자극하는 한 줄. 결말(결)은 빼고 '어떻게 될까'를 남긴다")
     full_plot: str = Field(description="전체 줄거리: 작품 전체의 기승전결을 결말까지 한 줄로 축약")
     why: str = Field(description="선택한 셀링포인트와 어떻게 연결되는지")
+    prob: float = Field(default=0.0, description="Verbalized Sampling 일 때만: 이 아이디어에 대해 이 안이 나올 확률(0~1). 기본 모드에서는 0")
 
 
 class LoglineOptions(BaseModel):
     options: list[LoglineOption] = Field(description="로그라인·전체 줄거리 3안")
+
+
+# Verbalized Sampling (arXiv 2510.01171): 후보 5개를 확률과 함께 말로 뽑게 해서 분포의 꼬리까지 보게 한다
+VS_POOL = 5
+
+
+class SellingPointPool(BaseModel):
+    options: list[SellingPoint] = Field(description=f"셀링포인트 후보 {VS_POOL}개. 각 후보의 prob 은 이 아이디어에 대해 그 안이 나올 확률, 합은 1")
+
+
+class LoglinePool(BaseModel):
+    options: list[LoglineOption] = Field(description=f"로그라인·전체 줄거리 후보 {VS_POOL}개. 각 후보의 prob 은 그 안이 나올 확률, 합은 1")
 
 
 # ---------------------------------------------------------------- 3. 인물 설계 (캐릭터 시트)
@@ -228,8 +242,8 @@ class JudgeReport(BaseModel):
 
 
 STAGES: dict[int, dict] = {
-    1: {"key": "selling_point", "name": "셀링포인트", "schema": SellingPointOptions, "multi": True},
-    2: {"key": "logline", "name": "로그라인·전체 줄거리", "schema": LoglineOptions, "multi": True},
+    1: {"key": "selling_point", "name": "셀링포인트", "schema": SellingPointOptions, "multi": True, "vs_schema": SellingPointPool},
+    2: {"key": "logline", "name": "로그라인·전체 줄거리", "schema": LoglineOptions, "multi": True, "vs_schema": LoglinePool},
     3: {"key": "cast", "name": "인물 설계", "schema": CastPlan, "multi": False},
     4: {"key": "synopsis", "name": "시놉시스", "schema": Synopsis, "multi": False},
     5: {"key": "structure", "name": "5막·15단계 장", "schema": StoryStructure, "multi": False},

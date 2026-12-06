@@ -1,25 +1,16 @@
-const $ = (s) => document.querySelector(s);
+// 대화형 기획 데모: 왼쪽은 안내 에이전트와의 대화, 오른쪽은 스토리 바이블을 한눈에 보는 기획 보드.
+// 선택지는 기존 엔드포인트(propose / choose / edit / PATCH bible)를 그대로 부른다.
+const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const cut = (s, n) => { s = String(s ?? ""); return s.length > n ? s.slice(0, n) + "…" : s; };
 
-const STAGE_NAMES = { 0: "기존 자료 가져오기", 1: "셀링포인트", 2: "로그라인·전체 줄거리", 3: "인물 설계", 4: "시놉시스", 5: "5막·15단계 장", 6: "파트·에피소드", 7: "초반 6화" };
+const STAGE_NAMES = { 1: "셀링포인트", 2: "로그라인", 3: "인물", 4: "시놉시스", 5: "15단계 장", 6: "파트·에피소드", 7: "초반 6화" };
 const KEYS = { 1: "selling_point", 2: "logline", 3: "cast", 4: "synopsis", 5: "structure", 6: "parts", 7: "opening" };
-const LABEL = {
-  headline: "한 줄", core_fantasy: "핵심 판타지", reader_payoffs: "사이다·보상 포인트", tropes: "장르 문법", differentiator: "차별점", target_reader: "주 독자", why: "근거",
-  logline: "로그라인", full_plot: "전체 줄거리",
-  protagonist: "주인공", antagonists: "반동인물", supporting: "조연", relations: "관계표",
-  role: "역할", archetype: "유형", name: "이름", gender: "성별", age_outer: "나이(외향)", age_inner: "나이(내면)", appearance: "외모", personality: "성격",
-  concept_line: "컨셉 한줄", speech_style: "말투", backstory: "배경", event: "사건", explains: "원인이 된 내면", inner: "내면 묘사",
-  view_of_world: "세상을 보는 태도", view_of_self: "자신을 보는 태도", trauma: "트라우마", gap: "두 태도의 틈",
-  conflict_with_world: "인물과 세계의 갈등", conflict_with_people: "인물과 인물의 갈등", with_name: "상대", incompatible_point: "양립 불가 지점",
-  abilities: "특수 능력", gimmick: "기믹", social_relations: "사회관계", webnovel: "웹소설 포인트", cider_points: "사이다 포인트", charm_points: "매력 포인트", secrets: "비밀·떡밥", growth_arc: "성장 곡선",
-  a: "인물 A", b: "인물 B", kind: "관계", note: "메모",
-  gi: "기", seung: "승", jeon: "전", gyeol: "결",
-  acts: "5막", beats: "15단계 장", summary: "요약", start_ep: "시작 화", end_ep: "끝 화", antagonist_role: "반동인물의 역할",
-  parts: "파트", title: "제목", beats_covered: "덮는 장", subparts: "세부파트", episodes: "에피소드", subtitle: "소제목",
-  subpart_title: "세부파트", events: "사건", no: "번호", role_in_subpart: "세부파트에서의 역할", chapters: "화", ep: "화", scenes: "장면", event_no: "사건", stage: "전개", cut_point: "끊는 지점",
-};
+const ACT_COLOR = ["#257de0", "#00b894", "#f47230", "#8a63d2", "#d6456b"];
 
-let S = { pid: null, data: null, stage: 0, demo: false, config: null };
+let S = { pid: null, bible: null, pending: {}, comp: null, focus: "", history: [], replay: null, busy: false };
+
+// ---------------------------------------------------------------- 서버
 
 function keyHeaders() {
   const h = { "Content-Type": "application/json" };
@@ -29,225 +20,513 @@ function keyHeaders() {
   return h;
 }
 
-async function api(method, url, body, isForm) {
-  const headers = keyHeaders();
-  if (isForm) delete headers["Content-Type"];
-  const r = await fetch(url, { method, headers, body: isForm ? body : body ? JSON.stringify(body) : undefined });
+async function api(method, url, body) {
+  const r = await fetch(url, { method, headers: keyHeaders(), body: body ? JSON.stringify(body) : undefined });
   if (!r.ok) {
     let msg = r.statusText;
     try { msg = (await r.json()).detail; } catch {}
-    throw new Error(msg);
+    throw new Error(typeof msg === "string" ? msg : JSON.stringify(msg));
   }
   return r.json();
 }
 
-async function busy(text, fn) {
-  $("#busyText").textContent = text; $("#busy").hidden = false;
-  try { return await fn(); } catch (e) { alert(e.message); } finally { $("#busy").hidden = true; }
+// ---------------------------------------------------------------- 바뀐 칸 찾기
+
+function leaves(v, path = "", out = {}) {
+  if (v && typeof v === "object") {
+    const entries = Array.isArray(v) ? v.map((x, i) => [`${path}[${i}]`, x]) : Object.entries(v).map(([k, x]) => [path ? `${path}.${k}` : k, x]);
+    if (!entries.length) out[path] = JSON.stringify(v);
+    for (const [p, x] of entries) leaves(x, p, out);
+  } else out[path] = JSON.stringify(v);
+  return out;
 }
 
-// ---------------------------------------------------------------- 렌더링: 값 트리
-
-function isLocked(path) {
-  const locks = S.data?.bible?.locks || [];
-  return locks.some((l) => path === l || path.startsWith(l + ".") || path.startsWith(l + "["));
+function changedPaths(before, after) {
+  if (!before) return [];
+  const skip = ["locks", "author_memory", "stage_reports", "imported"];
+  const a = {}, b = {};
+  for (const k of Object.keys(after || {})) if (!skip.includes(k)) { leaves(before[k], k, a); leaves(after[k], k, b); }
+  const out = [];
+  for (const p of new Set([...Object.keys(a), ...Object.keys(b)])) if (a[p] !== b[p]) out.push(p);
+  return out;
 }
 
-function tree(v, path, editable) {
-  if (v === null || v === undefined || v === "") return `<span class="muted">(비어 있음)</span>`;
-  if (Array.isArray(v)) {
-    if (v.every((x) => typeof x !== "object")) return leaf(v.join(" · "), path, editable, true);
-    return v.map((x, i) => `<details open><summary>${esc(x.name || x.title || x.subtitle || (x.ep ? x.ep + "화" : "") || x.no || i + 1)}</summary><div class="group">${tree(x, `${path}[${i}]`, editable)}</div></details>`).join("");
-  }
-  if (typeof v === "object") {
-    return Object.entries(v).map(([k, x]) => `<div class="k">${esc(LABEL[k] || k)}</div>${tree(x, path ? `${path}.${k}` : k, editable)}`).join("");
-  }
-  return leaf(v, path, editable, false);
-}
-
-function leaf(text, path, editable, isList) {
-  const locked = isLocked(path);
-  const cls = `v ${editable && !isList ? "edit" : ""} ${locked ? "locked" : ""}`;
-  const lockUi = editable ? `<span class="lockbtn" data-lock="${esc(path)}" data-state="${locked ? 1 : 0}">${locked ? "잠김 · 풀기" : "잠그기"}</span>` : "";
-  return `<div class="${cls}" ${editable && !isList ? `data-path="${esc(path)}"` : ""}>${esc(text)}${lockUi}</div>`;
-}
-
-function badges(report) {
-  if (!report?.length) return "";
-  const b = report.map((r) => {
-    const c = r.passed ? "pass" : r.severity === "warn" ? "warn" : "fail";
-    return `<span class="badge ${c}" title="${esc(r.reason)}">${esc(r.rule_id)}</span>`;
-  }).join("");
-  const bad = report.filter((r) => !r.passed);
-  const list = bad.length ? `<ul class="reasons">${bad.map((r) => `<li class="${r.severity}">${esc(r.rule_id)}: ${esc(r.reason)}</li>`).join("")}</ul>` : "";
-  return `<div class="badges">${b}</div>${list}`;
-}
-
-// ---------------------------------------------------------------- 화면
-
-function renderStages() {
-  const b = S.data?.bible;
-  $("#stages").innerHTML = Object.entries(STAGE_NAMES).map(([n, name]) => {
-    n = +n;
-    const done = n === 0 ? !!b?.imported : !!b?.[KEYS[n]];
-    const pending = !!S.data?.pending?.[n];
-    return `<button class="st ${S.stage === n ? "on" : ""} ${done ? "done" : pending ? "pending" : ""}" data-stage="${n}"><span class="dot"></span>${n}. ${name}</button>`;
-  }).join("");
-}
-
-function render() {
-  renderStages();
-  renderVersions();
-  if (!S.data) return;
-  const panel = $("#panel");
-  const note = S.demo ? `<div class="readonly-note">예시 보기 모드: 미리 돌려둔 결과입니다. 직접 해보려면 '키 설정' 후 '새 작품'을 만드세요.</div>` : "";
-  panel.innerHTML = note + (S.stage === 0 ? stage0() : stageN(S.stage));
-}
-
-function stage0() {
-  const b = S.data.bible, imp = b.imported;
-  const up = S.demo ? "" : `<div class="card"><h3>작가 자료 올리기</h3><p class="muted">캐릭터 시트(hwp), 메모(txt), 써둔 원고(hwp)를 올리면 이미 정해진 설정을 뽑고, 작가가 쓴 칸은 이후 단계에서 잠급니다.</p>
-    <div class="row"><input type="file" id="files" multiple accept=".hwp,.txt,.md"><button id="importBtn">가져오기</button></div></div>`;
-  const settings = `<div class="card"><h3>작품 설정</h3><div class="tree">${tree(b.settings, "settings", false)}</div></div>`;
-  if (!imp) return up + settings;
-  return up + settings + `
-  <div class="card"><h3>자료에서 정리한 아이디어</h3><p>${esc(imp.idea_summary)}</p></div>
-  <div class="card"><h3>이미 정해진 설정 ${imp.facts.length}개</h3><ul class="facts">${imp.facts.map((f) => `<li>${esc(f.statement)}<div class="ev">${esc(f.source)} · "${esc(f.evidence)}"</div></li>`).join("")}</ul></div>
-  <div class="card"><h3>작가가 쓴 캐릭터 ${imp.characters.length}명 (채워진 칸은 잠김)</h3><div class="tree">${tree(imp.characters, "imported.characters", false)}</div></div>
-  <div class="card"><h3>기획에서 정할 것</h3><ul>${imp.open_questions.map((q) => `<li>${esc(q)}</li>`).join("")}</ul></div>`;
-}
-
-function stageN(n) {
-  const b = S.data.bible, key = KEYS[n], confirmed = b[key], prop = S.data.pending?.[n];
-  let html = "";
-  const ready = [...Array(n - 1).keys()].every((i) => b[KEYS[i + 1]]);
-  if (!S.demo) {
-    html += `<div class="card"><h3>${n}단계 ${STAGE_NAMES[n]}</h3>
-      <textarea id="feedback" rows="2" placeholder="원하는 방향이나 고칠 점 (선택)"></textarea>
-      <div class="row" style="margin-top:6px"><button id="proposeBtn" ${ready ? "" : "disabled"}>${prop || confirmed ? "다시 제안 받기" : "제안 받기"}</button>
-      ${ready ? "" : `<span class="muted">앞 단계를 먼저 확정해 주세요</span>`}</div></div>`;
-  }
-  if (confirmed) {
-    html += `<div class="card"><h3>확정된 결과</h3><p class="muted">값을 클릭하면 고칠 수 있고, 고친 칸은 잠겨서 에이전트가 바꾸지 않습니다.</p>
-      ${badges(b.stage_reports?.[key])}<div class="tree">${tree(confirmed, key, !S.demo)}</div></div>`;
-  }
-  if (prop && !(S.demo && confirmed)) {
-    const rev = prop.revisions ? ` · 검수 후 ${prop.revisions}번 고쳐서 냄` : "";
-    html += `<div class="card"><h3>제안 ${prop.multi ? prop.options.length + "안" : ""}</h3><p class="muted">규칙 배지에 마우스를 올리면 판정 이유가 보입니다${rev}</p>
-      <div class="options">${prop.options.map((o, i) => `
-        <div class="card">${prop.multi ? `<h3>${i + 1}안</h3>` : ""}${badges(prop.reports[i])}
-        <div class="tree">${tree(o, "", false)}</div>
-        ${S.demo ? "" : n === 3 ? `<div class="row" style="margin-top:8px"><select id="antSel">${o.antagonists.map((a, j) => `<option value="${j}">${esc(a.name)} (${esc(a.archetype)})</option>`).join("")}<option value="">둘 다 남기기</option></select><button data-choose="${i}">이 안으로 확정</button></div>`
-          : `<button data-choose="${i}" style="margin-top:8px">이 안으로 확정</button>`}
-        </div>`).join("")}</div></div>`;
-  }
-  if (!confirmed && !prop) html += `<div class="empty">아직 제안이 없습니다.</div>`;
-  return html;
-}
-
-function renderVersions() {
-  $("#versions").innerHTML = (S.data?.versions || []).slice().reverse().map((v) => `<li>${esc(v.note)} <span>(${v.actor})</span></li>`).join("");
-}
-
-// ---------------------------------------------------------------- 동작
-
-async function load(pid) {
-  S.pid = pid; S.demo = false;
-  S.data = await api("GET", `/api/projects/${pid}`);
-  render();
-}
-
-async function refreshProjects(select) {
-  const list = await api("GET", "/api/projects");
-  $("#projectSel").innerHTML = `<option value="">작품 고르기</option>` + list.map((p) => `<option value="${p.id}">${esc(p.title)}</option>`).join("");
-  if (select) $("#projectSel").value = select;
-}
-
-document.addEventListener("click", async (e) => {
-  const t = e.target;
-  if (t.dataset.stage !== undefined) { S.stage = +t.dataset.stage; render(); return; }
-  if (t.id === "proposeBtn") {
-    const fb = $("#feedback").value;
-    await busy(`${S.stage}단계 제안을 만들고 작법 규칙으로 검수하는 중... (1~3분)`, async () => {
-      await api("POST", `/api/projects/${S.pid}/stages/${S.stage}/propose`, { feedback: fb });
-      await load(S.pid);
-    });
-  }
-  if (t.dataset.choose !== undefined) {
-    const body = { option: +t.dataset.choose };
-    const sel = $("#antSel");
-    if (S.stage === 3 && sel && sel.value !== "") body.antagonist = +sel.value;
-    await busy("확정하는 중...", async () => {
-      await api("POST", `/api/projects/${S.pid}/stages/${S.stage}/choose`, body);
-      await load(S.pid);
-      if (S.stage < 7) { S.stage += 1; render(); }
-    });
-  }
-  if (t.dataset.lock !== undefined) {
-    e.stopPropagation();
-    await api("POST", `/api/projects/${S.pid}/lock`, { path: t.dataset.lock, locked: t.dataset.state !== "1" });
-    await load(S.pid);
-    return;
-  }
-  if (t.dataset.path !== undefined && !S.demo) {
-    const cur = t.childNodes[0]?.textContent ?? "";
-    const next = prompt("고칠 내용 (고친 칸은 잠깁니다)", cur);
-    if (next !== null && next !== cur) {
-      const v = /^-?\d+$/.test(next) ? +next : next;
-      await api("PATCH", `/api/projects/${S.pid}/bible`, { path: t.dataset.path, value: v });
-      await load(S.pid);
+function flash(paths) {
+  if (!paths.length) return;
+  let first = null;
+  document.querySelectorAll("#board [data-path]").forEach((el) => {
+    const p = el.dataset.path;
+    if (paths.some((c) => c === p || c.startsWith(p + ".") || c.startsWith(p + "["))) {
+      el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
+      if (!first && !el.classList.contains("card")) first = el;
     }
+  });
+  if (first) first.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+// ---------------------------------------------------------------- 보드
+
+function locked(path) {
+  return (S.bible?.locks || []).some((l) => l === path || path.startsWith(l + ".") || path.startsWith(l + "["));
+}
+
+function renderBoard() {
+  const b = S.bible, c = S.comp;
+  if (!b) return;
+  const st = b.settings || {};
+  $("#bTitle").textContent = st.title || "";
+  $("#bMeta").innerHTML = `${esc(st.genre)} · ${esc(st.target_episodes)}화 · ${esc(cut(st.idea, 80))}` +
+    ((st.must_keep || []).length ? `<div class="keeps" data-path="settings.must_keep">${st.must_keep.map((k, i) =>
+      `<span class="keep" data-path="settings.must_keep[${i}]" title="${esc(k)}">필수 · ${esc(cut(k, 34))}</span>`).join("")}</div>` : "");
+  const prog = c ? c.progress : 0;
+  $("#progressBar").style.width = prog + "%";
+  $("#progressText").textContent = `구체화 ${prog}%`;
+  $("#stageChips").innerHTML = (c?.stages || []).map((s) =>
+    `<span class="chip ${s.status === "확정" ? "done" : s.status === "제안 대기" ? "wait" : ""}" data-path="${KEYS[s.stage]}">${s.stage}. ${esc(STAGE_NAMES[s.stage])} <i>${esc(s.status)}</i></span>`).join("");
+
+  // 셀링포인트 · 로그라인
+  const sp = b.selling_point, lg = b.logline;
+  $("#spBox").innerHTML = sp || lg ? `
+    ${sp ? `<div class="headline" data-path="selling_point.headline">${esc(sp.headline)}</div>
+      <div class="kv" data-path="selling_point.core_fantasy"><b>핵심 판타지</b> ${esc(sp.core_fantasy)}</div>
+      <div class="tags" data-path="selling_point.tropes">${(sp.tropes || []).map((t) => `<span>${esc(t)}</span>`).join("")}</div>` : ""}
+    ${lg ? `<div class="kv logline" data-path="logline.logline"><b>로그라인</b> ${esc(lg.logline)}</div>` : ""}`
+    : `<div class="empty-slot">아직 비어 있습니다. 왼쪽에서 셀링포인트 제안을 받아 보세요.</div>`;
+
+  // 인물
+  const cast = b.cast;
+  const sheets = [];
+  if (cast) {
+    if (cast.protagonist) sheets.push(["cast.protagonist", cast.protagonist, "주인공"]);
+    (cast.antagonists || []).forEach((a, i) => sheets.push([`cast.antagonists[${i}]`, a, "반동인물"]));
+    (cast.supporting || []).forEach((a, i) => sheets.push([`cast.supporting[${i}]`, a, "조연"]));
   }
-  if (t.id === "importBtn") {
-    const files = $("#files").files;
-    if (!files.length) return alert("파일을 골라주세요");
-    const fd = new FormData();
-    for (const f of files) fd.append("files", f);
-    await busy("자료를 읽고 정해진 설정을 뽑는 중...", async () => {
-      await api("POST", `/api/projects/${S.pid}/import`, fd, true);
-      await load(S.pid);
-    });
+  const missing = c?.missing_sheets || [];
+  $("#castBox").innerHTML = sheets.map(([p, ch, role]) => {
+    const name = (ch.name || "").split(" ")[0];
+    const on = S.focus === `character:${name}` ? " on" : "";
+    return `<button class="person ${role === "반동인물" ? "ant" : role === "주인공" ? "pro" : ""}${on}" data-path="${p}" data-focus="character:${esc(name)}">
+      <span class="role">${role}${locked(p) || (b.locks || []).some((l) => l.startsWith(p + ".")) ? " · 작가 칸 잠김" : ""}</span>
+      <b>${esc(ch.name)}</b><span class="concept">${esc(cut(ch.concept_line || ch.personality, 70))}</span>
+      ${ch.webnovel?.growth_arc ? `<span class="arc">${esc(cut(ch.webnovel.growth_arc, 60))}</span>` : ""}
+      ${ch.first_entrance ? `<span class="entr" data-path="${p}.first_entrance">첫 등장 ${esc(ch.first_entrance.episodes || "")} · ${esc(cut(ch.first_entrance.how || ch.first_entrance.goal_now, 50))}</span>` : ""}</button>`;
+  }).join("") + missing.map((m) =>
+    `<button class="person missing ${m.antagonist ? "ant" : ""}" data-focus="character:${esc(m.name)}">
+      <span class="role">${m.antagonist ? "반동인물" : "인물"} · 시트 없음</span><b>${esc(m.name)}</b>
+      <span class="concept">${esc(m.beat_name)} 장에 처음 나옵니다</span></button>`).join("")
+    || `<div class="empty-slot">3단계에서 인물 설계를 고르면 카드가 생깁니다.</div>`;
+
+  renderTimeline();
+  renderEpisodes();
+
+  // 시놉시스
+  const syn = b.synopsis;
+  $("#synBox").innerHTML = syn ? `<div class="syn">${["gi", "seung", "jeon", "gyeol"].map((k, i) =>
+    `<div data-path="synopsis.${k}"><b>${"기승전결"[i]}</b><p>${esc(syn[k])}</p></div>`).join("")}</div>`
+    : `<div class="empty-slot">4단계에서 채워집니다.</div>`;
+}
+
+function renderTimeline() {
+  const b = S.bible, total = +(b.settings?.target_episodes || 300);
+  const beats = b.structure?.beats || [];
+  const eps = S.comp?.episodes || [];
+  $("#tlTitle").firstChild.textContent = `${total}화 타임라인 `;
+  if (!beats.length && !eps.length) { $("#timeline").innerHTML = `<div class="empty-slot">5단계(15단계 장)와 6단계(파트)가 정해지면 ${total}화 위에 그려집니다.</div>`; return; }
+  const x = (ep) => ((ep - 1) / total) * 100;
+  const acts = b.structure?.acts || [];
+  // 장: 막 경계를 몰라도 되게 순서대로 색을 돌린다(같은 막의 장끼리는 같은 색)
+  const actOf = (i) => Math.min(acts.length ? Math.floor(i / Math.ceil(beats.length / acts.length)) : 0, ACT_COLOR.length - 1);
+  const focusBeat = S.focus.startsWith("beat:") ? +S.focus.slice(5) : null;
+  const beatRow = beats.map((bt, i) => {
+    const w = Math.max(x(bt.end_ep + 1) - x(bt.start_ep), 0.8);
+    return `<button class="beat${focusBeat === i ? " on" : ""}" data-path="structure.beats[${i}]" data-focus="beat:${i}" data-beat="${i}"
+      style="left:${x(bt.start_ep)}%;width:${w}%;background:${ACT_COLOR[actOf(i)]}" title="${esc(bt.name)} (${bt.start_ep}~${bt.end_ep}화)"></button>`;
+  }).join("");
+  // 파트: 에피소드 범위로
+  const parts = {};
+  eps.forEach((e) => { const p = parts[e.part] || (parts[e.part] = { s: e.start, e: e.end }); p.s = Math.min(p.s, e.start); p.e = Math.max(p.e, e.end); });
+  const partRow = Object.entries(parts).map(([t, p], i) =>
+    `<div class="pband" style="left:${x(p.s)}%;width:${Math.max(x(p.e + 1) - x(p.s), 0.8)}%" title="${esc(t)} (${p.s}~${p.e}화)"><span>${esc(cut(t.replace(/^파트\s*\d+\s*:\s*/, ""), 14))}</span></div>`).join("");
+  const epRow = eps.map((e) =>
+    `<button class="eptick ${e.planned ? "planned" : ""}${S.focus === "episode:" + e.start + "-" + e.end ? " on" : ""}" data-focus="episode:${e.start}-${e.end}"
+      data-path="episode_plans.${e.key}" style="left:${x(e.start)}%;width:${Math.max(x(e.end + 1) - x(e.start), 0.5)}%" title="${e.start}~${e.end}화 ${esc(e.subtitle)}"></button>`).join("");
+  const ticks = [1, ...Array.from({ length: Math.floor(total / 50) }, (_, i) => (i + 1) * 50)].filter((t) => t <= total)
+    .map((t) => `<span class="tick" style="left:${x(t)}%">${t}</span>`).join("");
+  $("#timeline").innerHTML = `<div class="tl"><div class="lane-label">장</div><div class="lane">${beatRow}</div>
+    <div class="lane-label">파트</div><div class="lane parts">${partRow}</div>
+    <div class="lane-label">에피소드</div><div class="lane eps">${epRow}</div>
+    <div class="lane-label"></div><div class="lane axis">${ticks}</div></div>`;
+  $("#timeline").querySelectorAll(".beat").forEach((el) => el.addEventListener("mouseenter", () => {
+    const bt = beats[+el.dataset.beat];
+    $("#beatInfo").innerHTML = `<b>${esc(bt.name)}</b> ${bt.start_ep}~${bt.end_ep}화 · ${esc(bt.summary)}${bt.antagonist_role ? ` <span class="ant-role">반동: ${esc(bt.antagonist_role)}</span>` : ""}`;
+  }));
+  const fb = focusBeat ?? (S.focus.startsWith("episode:") ? beats.findIndex((bt) => { const s = +S.focus.slice(8).split("-")[0]; return bt.start_ep <= s && s <= Math.max(bt.end_ep, bt.start_ep); }) : -1);
+  if (fb != null && fb >= 0 && beats[fb]) {
+    const bt = beats[fb];
+    $("#beatInfo").innerHTML = `<b>${esc(bt.name)}</b> ${bt.start_ep}~${bt.end_ep}화 · ${esc(bt.summary)}${bt.antagonist_role ? ` <span class="ant-role">반동: ${esc(bt.antagonist_role)}</span>` : ""}`;
+  } else if (!$("#beatInfo").innerHTML) $("#beatInfo").textContent = "장 위에 마우스를 올리면 요약이 보입니다.";
+}
+
+function planOf(e) {
+  const plans = S.bible.episode_plans || {};
+  if (plans[e.key]) return { plan: plans[e.key], path: `episode_plans.${e.key}` };
+  const op = S.bible.opening;
+  if (op && e.end <= 6) {
+    const chs = (op.chapters || []).filter((c) => e.start <= c.ep && c.ep <= e.end);
+    if (chs.length) return { plan: { events: op.events, chapters: chs }, path: "opening" };
   }
-  if (t.id === "editBtn") {
-    if (S.demo || !S.pid) return alert("작품을 먼저 고르세요");
-    const req = $("#editReq").value.trim();
-    if (!req) return;
-    await busy("수정 요청을 처리하는 중...", async () => {
-      const r = await api("POST", `/api/projects/${S.pid}/edit`, { request: req });
-      $("#editLog").innerHTML = `<p>${esc(r.message)}</p>` + r.steps.map((s) => `<div class="step">· ${esc(s.action.action)} ${esc(s.action.path || "")}: ${esc(String(s.result).slice(0, 80))}</div>`).join("");
-      await load(S.pid);
-    });
+  return null;
+}
+
+function renderEpisodes() {
+  const eps = S.comp?.episodes || [];
+  if (!eps.length) { $("#epBox").innerHTML = `<div class="empty-slot">6단계에서 파트·에피소드가 정해지면 여기에 카드로 나옵니다.</div>`; return; }
+  const reports = S.bible.stage_reports || {};
+  let html = "", part = null;
+  for (const e of eps) {
+    if (e.part !== part) { html += `${part === null ? "" : "</div>"}<h4 class="part-title">${esc(e.part)}</h4><div class="eps">`; part = e.part; }
+    const open = S.focus === `episode:${e.start}-${e.end}`;
+    const p = planOf(e);
+    const rep = reports[`episode_plans.${e.key}`] || (p?.path === "opening" ? reports.opening : null);
+    const fails = (rep || []).filter((v) => !v.passed && ["HOOK-1", "CONC-1", "EP-2", "NO-PROSE"].includes(v.rule_id));
+    html += `<div class="ep ${p ? "planned" : ""} ${open ? "open" : ""}" data-path="${p ? p.path === "opening" ? "opening" : p.path : e.path}">
+      <button class="ep-head" data-focus="episode:${e.start}-${e.end}">
+        <span class="eprange">${e.start}~${e.end}화</span><b>${esc(e.subtitle)}</b>
+        <span class="badge ${p ? (fails.length ? "fail" : "pass") : "none"}">${p ? (fails.length ? `기승전결 · 검수 ${fails.length}건` : "기승전결 있음") : "요약만"}</span>
+      </button>
+      <div class="ep-sum">${esc(open ? e.summary : cut(e.summary, 90))}</div>
+      ${open ? planHtml(p, fails) : ""}</div>`;
   }
+  $("#epBox").innerHTML = html + "</div>";
+}
+
+function planHtml(p, fails) {
+  if (!p) return `<div class="plan empty-slot">아직 기승전결이 없습니다. 왼쪽 선택지에서 같이 짜기를 누르거나, 원하는 전개를 적어 보내세요.</div>`;
+  const pl = p.plan;
+  return `<div class="plan">
+    ${fails.length ? `<div class="fails">${fails.map((v) => `<span class="badge fail" title="${esc(v.reason)}">${v.rule_id}</span> ${esc(cut(v.reason, 90))}`).join("<br>")}</div>` : ""}
+    <div class="events">${(pl.events || []).map((ev) => `<div><span class="st">${esc(ev.role_in_subpart)}</span> ${esc(ev.summary)}</div>`).join("")}</div>
+    ${(pl.chapters || []).map((ch) => `<div class="chapter"><b>${ch.ep}화</b>
+      <ol>${(ch.scenes || []).map((s) => `<li><span class="st">${esc(s.stage)}</span> ${esc(s.summary)}</li>`).join("")}</ol>
+      <div class="cutp">끊는 지점 · ${esc(ch.cut_point)}</div></div>`).join("")}
+    ${p.path === "opening" ? `<div class="muted small">초반 6화는 7단계 결과입니다.</div>` : ""}</div>`;
+}
+
+// ---------------------------------------------------------------- 대화
+
+function addMsg(role, html, cls = "") {
+  const d = document.createElement("div");
+  d.className = `msg ${role} ${cls}`;
+  d.innerHTML = html;
+  $("#log").appendChild(d);
+  d.scrollIntoView({ behavior: "smooth", block: "end" });
+  return d;
+}
+
+function thinking(text) {
+  return addMsg("agent", `<span class="dots"><i></i><i></i><i></i></span> ${esc(text)}`, "thinking");
+}
+
+function proposalHtml(stage, prop) {
+  const opts = prop.options || [];
+  const sum = (o) => {
+    switch (+stage) {
+      case 1: return `<b>${esc(o.headline)}</b><br>${esc(cut(o.core_fantasy, 140))}`;
+      case 2: return `<b>${esc(cut(o.logline, 160))}</b>`;
+      case 3: return `주인공 <b>${esc(o.protagonist?.name)}</b> · ${esc(cut(o.protagonist?.concept_line, 70))}<br>반동 ${(o.antagonists || []).map((a) => esc(a.name)).join(", ")} · 조연 ${(o.supporting || []).map((a) => esc(a.name)).join(", ")}`;
+      case 4: return ["gi", "seung", "jeon", "gyeol"].map((k, i) => `<b>${"기승전결"[i]}</b> ${esc(cut(o[k], 70))}`).join("<br>");
+      case 5: return (o.beats || []).slice(0, 5).map((b) => `${esc(b.name)} ${b.start_ep}~${b.end_ep}화`).join(" · ") + " …";
+      case 6: return (o.parts || []).map((p) => esc(p.title)).join("<br>");
+      case 7: return `<b>${esc(o.subpart_title)}</b><br>${(o.chapters || []).map((c) => `${c.ep}화 끊기: ${esc(cut(c.cut_point, 50))}`).join("<br>")}`;
+    }
+    return "";
+  };
+  return `<div class="proposal">${opts.map((o, i) => {
+    const rep = prop.reports?.[i] || [];
+    const bad = rep.filter((v) => !v.passed);
+    return `<div class="popt"><div class="pno">${opts.length > 1 ? `${i + 1}안` : "제안"} <span class="badge ${bad.length ? "fail" : "pass"}" title="${esc(bad.map((v) => v.rule_id + ": " + v.reason).join("\n"))}">${bad.length ? `규칙 위반 ${bad.length}` : `규칙 ${rep.length}개 통과`}</span></div>${sum(o)}</div>`;
+  }).join("")}${prop.revisions ? `<div class="muted small">검수에서 걸려 ${prop.revisions}번 다시 제안한 결과입니다.</div>` : ""}</div>`;
+}
+
+function renderTurn(turn, { replay = false, chosen = null } = {}) {
+  const d = addMsg("agent", `<div class="text">${esc(turn.message)}</div>
+    <div class="opts">${turn.options.map((o, i) => `<button class="opt ${chosen === i ? "chosen" : ""}" data-i="${i}" ${replay ? "disabled" : ""}>
+      <b>${esc(o.label)}</b><span>${esc(o.why)}</span><em>${actionName(o)}</em></button>`).join("")}</div>
+    ${turn.questions.map((q, i) => `<form class="q" data-i="${i}"><label>${esc(q.question)}</label>
+      <div class="row"><input placeholder="${esc(q.example)}" ${replay ? "disabled" : ""}><button ${replay ? "disabled" : ""}>넣기</button></div>
+      <span class="muted small">→ ${esc(q.path)} (작가 칸으로 잠금)</span></form>`).join("")}
+    <div class="src muted small">${turn.source === "rule" ? "코드 안내 (키 없이 완성도만으로)" : "안내 에이전트"}</div>`, "turn");
+  if (replay) return d;
+  d.querySelectorAll(".opt").forEach((btn) => btn.addEventListener("click", () => {
+    if (S.busy) return;
+    d.querySelectorAll(".opt").forEach((x) => (x.disabled = true));
+    btn.classList.add("chosen");
+    runOption(turn.options[+btn.dataset.i]);
+  }));
+  d.querySelectorAll("form.q").forEach((f) => f.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const q = turn.questions[+f.dataset.i], v = $("input", f).value.trim();
+    if (!v || S.busy) return;
+    $("input", f).disabled = true; $("button", f).disabled = true;
+    addMsg("author", esc(v));
+    S.history.push({ role: "author", text: v });
+    await act(() => api("PATCH", `/api/projects/${S.pid}/bible`, { path: q.path, value: v, lock: true }), `${q.path} 에 넣고 잠갔습니다.`);
+  }));
+  return d;
+}
+
+function actionName(o) {
+  return { propose: `${o.stage}단계 제안 요청`, choose: `${o.stage}단계 확정`, edit: "수정 에이전트", set: "작가 칸에 저장", none: "" }[o.action] || "";
+}
+
+async function refresh() {
+  const d = await api("GET", `/api/projects/${S.pid}`);
+  const before = S.bible;
+  S.bible = d.bible; S.pending = d.pending;
+  return before;
+}
+
+// 동작 하나를 실행하고, 바뀐 칸을 강조하고, 다음 안내를 받는다
+async function act(fn, doneText) {
+  S.busy = true;
+  const t = thinking("작업 중…");
+  try {
+    const out = await fn();
+    t.remove();
+    const before = await refresh();
+    await askGuide("", S.focus, { before, doneText: typeof doneText === "function" ? doneText(out) : doneText });
+  } catch (e) {
+    t.remove();
+    addMsg("agent", `<b>멈췄습니다.</b> ${esc(e.message)}${/키/.test(e.message) ? ` <button class="ghost small" onclick="document.getElementById('keyBtn').click()">키 설정</button>` : ""}`, "error");
+  } finally { S.busy = false; }
+}
+
+function runOption(o) {
+  addMsg("author", esc(o.label), "click");
+  S.history.push({ role: "author", text: o.label });
+  const base = `/api/projects/${S.pid}`;
+  if (o.action === "propose")
+    return act(() => api("POST", `${base}/stages/${o.stage}/propose`, { feedback: o.feedback || "" }),
+      (p) => ({ html: `${o.stage}단계 ${STAGE_NAMES[o.stage]} 제안이 왔습니다.` + proposalHtml(o.stage, p) }));
+  if (o.action === "choose")
+    return act(() => api("POST", `${base}/stages/${o.stage}/choose`, { option: o.option_index }), `${o.stage}단계 ${STAGE_NAMES[o.stage]}를 ${o.option_index + 1}안으로 확정했습니다.`);
+  if (o.action === "edit")
+    return act(() => api("POST", `${base}/edit`, { request: o.request }), (r) => ({ html: editHtml(r) }));
+  if (o.action === "set")
+    return act(() => api("PATCH", `${base}/bible`, { path: o.path, value: o.value, lock: true }), `${o.path} 에 넣고 잠갔습니다.`);
+}
+
+function editHtml(r) {
+  const checks = Object.entries(r.checks || {}).map(([k, vs]) =>
+    `<div class="badges">${esc(k)} ${vs.map((v) => `<span class="badge ${v.passed ? "pass" : v.severity === "warn" ? "warn" : "fail"}" title="${esc(v.reason)}">${v.rule_id}</span>`).join("")}</div>`).join("");
+  return `<div class="text">${esc(r.summary ?? r.message)}</div>${checks}${(r.restored || []).length ? `<div class="muted small">${esc(r.restored.join(" / "))}</div>` : ""}`;
+}
+
+async function askGuide(userInput = "", focus = "", { before = null, doneText = "" } = {}) {
+  if (doneText) addMsg("agent", typeof doneText === "string" ? esc(doneText) : doneText.html, "done");
+  const t = thinking("다음 할 일을 정리하는 중…");
+  try {
+    const r = await api("POST", `/api/projects/${S.pid}/guide`, { user_input: userInput, focus, history: S.history.slice(-8) });
+    t.remove();
+    S.comp = r.completeness;
+    renderBoard();
+    flash(changedPaths(before, S.bible));
+    renderTurn(r.turn);
+    S.history.push({ role: "agent", text: r.turn.message });
+  } catch (e) {
+    t.remove();
+    addMsg("agent", `안내를 받지 못했습니다: ${esc(e.message)}`, "error");
+  }
+}
+
+function setFocus(f, announce = true) {
+  S.focus = S.focus === f ? "" : f;
+  renderBoard();
+  updateFocusChip();
+  if (S.replay || !S.focus || !announce) return;
+  const label = focusLabel(S.focus);
+  addMsg("author", `<span class="muted">보드에서 누름 ·</span> ${esc(label)}`, "click");
+  S.history.push({ role: "author", text: `${label}을(를) 눌렀습니다` });
+  if (!S.busy) askGuide("", S.focus);
+}
+
+function focusLabel(f) {
+  if (f.startsWith("episode:")) {
+    const e = (S.comp?.episodes || []).find((x) => "episode:" + x.start + "-" + x.end === f);
+    return e ? `${e.start}~${e.end}화 '${e.subtitle}'` : f;
+  }
+  if (f.startsWith("beat:")) return `15단계 장 '${S.bible.structure?.beats?.[+f.slice(5)]?.name}'`;
+  if (f.startsWith("character:")) return `인물 ${f.slice(10)}`;
+  return f;
+}
+
+function updateFocusChip() {
+  const c = $("#focusChip");
+  c.hidden = !S.focus;
+  c.innerHTML = S.focus ? `보고 있는 곳: <b>${esc(focusLabel(S.focus))}</b> <button type="button" class="ghost small">해제</button>` : "";
+  if (S.focus) $("button", c).onclick = () => { S.focus = ""; renderBoard(); updateFocusChip(); };
+}
+
+// ---------------------------------------------------------------- 작품 열기·만들기
+
+async function openProject(pid) {
+  stopReplay();
+  S = { ...S, pid, bible: null, pending: {}, comp: null, focus: "", history: [] };
+  localStorage.setItem("pid", pid);
+  $("#start").hidden = true; $("#work").hidden = false;
+  $("#log").innerHTML = ""; setComposer(true);
+  await refresh();
+  addMsg("agent", `<b>${esc(S.bible.settings.title)}</b>을(를) 열었습니다.`, "done");
+  await askGuide();
+}
+
+async function listProjects(select) {
+  const ps = await api("GET", "/api/projects");
+  $("#projectSel").innerHTML = `<option value="">작품 고르기</option>` + ps.map((p) => `<option value="${p.id}">${esc(p.title)}</option>`).join("");
+  if (select) $("#projectSel").value = select;
+  return ps;
+}
+
+function showStart() {
+  stopReplay();
+  $("#work").hidden = true; $("#start").hidden = false;
+  $("#projectSel").value = "";
+}
+
+// ---------------------------------------------------------------- 예시 대화 재생
+
+async function startReplay() {
+  let d;
+  try { d = await api("GET", "/api/demo_session"); } catch (e) { alert("예시 대화가 없습니다: " + e.message); return; }
+  S = { ...S, pid: null, bible: null, pending: {}, comp: null, focus: "", history: [], replay: { events: d.events, i: 0, timer: null, meta: d.meta } };
+  $("#start").hidden = true; $("#work").hidden = false; $("#replayBar").hidden = false;
+  $("#log").innerHTML = ""; setComposer(false);
+  $("#projectSel").value = "";
+  const m = d.meta || {};
+  addMsg("agent", `<b>예시 대화 재생</b> · 기록 당시 ${esc(m.provider)} ${esc(m.model)}${m.thinking ? ` (thinking ${esc(m.thinking)})` : ""}, ${Math.round((m.seconds || 0) / 60)}분. 작가 역할은 미리 정한 입력으로 대신했습니다. 키 없이 그대로 다시 보여 줍니다.`, "done");
+  stepReplay();
+}
+
+function stepReplay() {
+  const R = S.replay;
+  if (!R || R.i >= R.events.length) { replayDone(); return false; }
+  const e = R.events[R.i++];
+  $("#replayInfo").textContent = `예시 대화 ${R.i}/${R.events.length}`;
+  if (e.kind === "start") {
+    S.bible = e.bible; S.pending = e.pending;
+    addMsg("author", `<span class="muted">시작 ·</span> ${esc(e.settings.title)} / ${esc(e.settings.genre)} / ${esc(e.settings.idea)}`);
+    S.comp = null; renderBoard();
+  } else if (e.kind === "guide") {
+    S.comp = e.completeness; S.focus = e.focus || S.focus;
+    renderBoard(); updateFocusChip();
+    // 다음에 작가가 누른 선택지를 표시
+    let chosen = null;
+    for (let j = R.i; j < R.events.length && R.events[j].kind !== "guide"; j++)
+      if (R.events[j].kind === "author" && R.events[j].how === "click") { chosen = e.turn.options.findIndex((o) => o.label === R.events[j].text); break; }
+    renderTurn(e.turn, { replay: true, chosen: chosen >= 0 ? chosen : null });
+  } else if (e.kind === "author") {
+    if (e.how === "focus") { S.focus = e.focus; renderBoard(); updateFocusChip(); }
+    addMsg("author", (e.how === "focus" ? `<span class="muted">보드에서 누름 ·</span> ` : e.how === "answer" ? `<span class="muted">답 ·</span> ` : "") + esc(e.text), e.how === "click" ? "click" : "");
+  } else if (e.kind === "result") {
+    const before = S.bible;
+    S.bible = e.bible; S.pending = e.pending;
+    let html;
+    if (e.error) html = `<b>멈췄습니다.</b> ${esc(e.summary)}`;
+    else if (e.action === "propose") {
+      const stage = Object.keys(e.pending).map(Number).filter((s) => !S.bible[KEYS[s]]).sort()[0];
+      html = esc(e.summary) + (stage ? proposalHtml(stage, e.pending[stage]) : "");
+    } else if (e.action === "edit") html = editHtml(e);
+    else html = esc(e.summary);
+    addMsg("agent", html + (e.seconds ? `<div class="muted small">${e.seconds}초</div>` : ""), e.error ? "error" : "done");
+    renderBoard();
+    flash(changedPaths(before, S.bible));
+  }
+  return true;
+}
+
+function replayDone() {
+  stopAuto();
+  if (S.replay && !S.replay.doneShown) {
+    S.replay.doneShown = true;
+    addMsg("agent", `예시 대화가 끝났습니다. 보드의 에피소드·인물·장을 눌러 결과를 살펴보세요. 직접 해 보려면 <b>새 작품</b>을 누르세요 (키 설정 필요).`, "done");
+  }
+}
+
+function stopAuto() {
+  if (S.replay?.timer) { clearInterval(S.replay.timer); S.replay.timer = null; $("#rpAuto").textContent = "자동 재생"; }
+}
+
+function stopReplay() {
+  stopAuto();
+  S.replay = null;
+  $("#replayBar").hidden = true;
+}
+
+function setComposer(on) {
+  $("#say").disabled = !on; $("#sendBtn").disabled = !on;
+  $("#say").placeholder = on ? "하고 싶은 말, 넣고 싶은 설정, 고칠 점… (Enter 보내기, Shift+Enter 줄바꿈)" : "예시 대화 재생 중입니다. 직접 해 보려면 새 작품을 만드세요.";
+}
+
+// ---------------------------------------------------------------- 이벤트
+
+$("#board").addEventListener("click", (ev) => {
+  const el = ev.target.closest("[data-focus]");
+  if (!el) return;
+  if (S.replay) { S.focus = S.focus === el.dataset.focus ? "" : el.dataset.focus; renderBoard(); updateFocusChip(); return; }
+  setFocus(el.dataset.focus);
 });
 
-$("#projectSel").addEventListener("change", (e) => e.target.value && load(e.target.value));
-$("#keyBtn").onclick = () => {
+$("#composer").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  const v = $("#say").value.trim();
+  if (!v || S.busy || !S.pid) return;
+  $("#say").value = "";
+  addMsg("author", esc(v));
+  S.history.push({ role: "author", text: v });
+  S.busy = true;
+  askGuide(v, S.focus).finally(() => (S.busy = false));
+});
+$("#say").addEventListener("keydown", (ev) => {
+  if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); $("#composer").requestSubmit(); }
+});
+
+$("#startForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const f = new FormData(ev.target);
+  const body = { title: f.get("title"), genre: f.get("genre"), idea: f.get("idea"), target_episodes: +f.get("target_episodes") || 300 };
+  const { id } = await api("POST", "/api/projects", body);
+  await listProjects(id);
+  ev.target.reset();
+  openProject(id);
+});
+
+$("#projectSel").addEventListener("change", (ev) => ev.target.value ? openProject(ev.target.value) : showStart());
+$("#newBtn").addEventListener("click", showStart);
+$("#replayBtn").addEventListener("click", startReplay);
+$("#startReplay").addEventListener("click", startReplay);
+$("#rpNext").addEventListener("click", () => { stopAuto(); stepReplay(); });
+$("#rpAuto").addEventListener("click", () => {
+  if (S.replay?.timer) return stopAuto();
+  $("#rpAuto").textContent = "멈춤";
+  S.replay.timer = setInterval(() => { if (!stepReplay()) stopAuto(); }, 1800);
+});
+$("#rpEnd").addEventListener("click", () => { stopAuto(); while (stepReplay()); });
+$("#rpExit").addEventListener("click", showStart);
+
+$("#keyBtn").addEventListener("click", () => {
   $("#provider").value = sessionStorage.getItem("provider") || "claude";
   $("#apiKey").value = sessionStorage.getItem("apiKey") || "";
   $("#keyDlg").showModal();
-};
-$("#keySave").onclick = () => {
+});
+$("#keySave").addEventListener("click", () => {
   sessionStorage.setItem("provider", $("#provider").value);
   sessionStorage.setItem("apiKey", $("#apiKey").value.trim());
-};
-$("#newBtn").onclick = () => $("#newDlg").showModal();
-$("#newForm").addEventListener("submit", async (e) => {
-  if (e.submitter?.value !== "ok") return;
-  const f = new FormData(e.target);
-  const body = Object.fromEntries(f.entries());
-  body.target_episodes = +body.target_episodes || 300;
-  const r = await api("POST", "/api/projects", body);
-  await refreshProjects(r.id);
-  S.stage = 0;
-  await load(r.id);
 });
-$("#demoBtn").onclick = async () => {
-  await busy("예시를 불러오는 중...", async () => {
-    S.data = await api("GET", "/api/demo");
-    S.demo = true; S.pid = null; S.stage = 0;
-    render();
-  });
-};
 
-refreshProjects();
-renderStages();
+(async () => {
+  const ps = await listProjects();
+  const last = localStorage.getItem("pid");
+  if (location.hash === "#replay") startReplay();
+  else if (last && ps.some((p) => p.id === last)) { $("#projectSel").value = last; openProject(last); }
+  else showStart();
+})();
