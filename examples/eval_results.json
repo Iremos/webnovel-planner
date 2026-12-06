@@ -8,7 +8,10 @@
     "final_fail": 0,
     "final_total": 3,
     "revisions": 0,
-    "no_prose_fail": 0
+    "no_prose_fail": 0,
+    "chosen": 2,
+    "picked_by": "작가 지정",
+    "reused": true
    },
    "2": {
     "first_fail": 0,
@@ -16,7 +19,10 @@
     "final_fail": 0,
     "final_total": 9,
     "revisions": 0,
-    "no_prose_fail": 0
+    "no_prose_fail": 0,
+    "chosen": 1,
+    "picked_by": "자동(위반 최소)",
+    "reused": false
    },
    "3": {
     "first_fail": 1,
@@ -24,7 +30,10 @@
     "final_fail": 1,
     "final_total": 5,
     "revisions": 0,
-    "no_prose_fail": 0
+    "no_prose_fail": 0,
+    "chosen": 1,
+    "picked_by": "자동(위반 최소)",
+    "reused": false
    },
    "4": {
     "first_fail": 0,
@@ -32,7 +41,10 @@
     "final_fail": 0,
     "final_total": 3,
     "revisions": 0,
-    "no_prose_fail": 0
+    "no_prose_fail": 0,
+    "chosen": 1,
+    "picked_by": "자동(위반 최소)",
+    "reused": false
    },
    "5": {
     "first_fail": 0,
@@ -40,7 +52,10 @@
     "final_fail": 0,
     "final_total": 5,
     "revisions": 0,
-    "no_prose_fail": 0
+    "no_prose_fail": 0,
+    "chosen": 1,
+    "picked_by": "자동(위반 최소)",
+    "reused": false
    },
    "6": {
     "first_fail": 0,
@@ -48,20 +63,26 @@
     "final_fail": 0,
     "final_total": 3,
     "revisions": 0,
-    "no_prose_fail": 0
+    "no_prose_fail": 0,
+    "chosen": 1,
+    "picked_by": "자동(위반 최소)",
+    "reused": false
    },
    "7": {
-    "first_fail": 1,
+    "first_fail": 2,
     "first_total": 6,
     "final_fail": 0,
     "final_total": 6,
     "revisions": 2,
-    "no_prose_fail": 0
+    "no_prose_fail": 0,
+    "chosen": 1,
+    "picked_by": "자동(위반 최소)",
+    "reused": false
    }
   },
-  "seconds": 209,
-  "input_tokens": 252275,
-  "output_tokens": 78168,
-  "cost_usd_if_opus": 2.57
+  "seconds": 222,
+  "input_tokens": 254718,
+  "output_tokens": 80866,
+  "cost_usd_if_opus": 2.64
  }
 ]

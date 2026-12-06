@@ -14,6 +14,13 @@
 작가가 연재를 준비하며 쓴 캐릭터 시트(hwp, 22명), 작품 메모, 0~2화 원고를 넣고 돌린 결과가 `examples/demo_project.json` 에 있습니다. 웹 데모의 **예시 보기** 버튼으로 키 없이 볼 수 있습니다.
 - 캐릭터 시트의 작가가 쓴 칸(이름, 외모, 컨셉 한줄 등)은 규칙으로 그대로 읽어 잠그고, 비어 있는 내면 묘사·트라우마·갈등 구조만 제안합니다.
 - 작가 구상(방통은 입신양명 → 위민, 제갈량은 충의 → 조조에 대한 사적 복수로 교차하는 X자 성장 곡선)을 아이디어로 넣었습니다.
+- 1단계 셀링포인트는 작가가 X자 교차 안(2안)을 고른 것으로 지정했고(`--pick 1=2`), 나머지 단계는 위반이 가장 적은 안을 자동으로 골랐습니다. 자동으로만 고른 이전 기록은 `examples/demo_auto_pick.json` 에 있고, 두 기록의 차이는 아래 '한눈에 보기'의 D에서 비교합니다.
+
+### 한눈에 보기
+
+에이전트 흐름도, 평가 결과, 300화 구조 타임라인, 인물 관계도, X자 성장 곡선(의도 vs 실제 결과)을 한 페이지에 모았습니다. 외부 파일 없이 혼자 열리는 [`docs/overview.html`](docs/overview.html)을 내려받아 브라우저로 열면 막대·점에 마우스를 올려 근거를 볼 수 있고, 아래는 그 캡처입니다. 페이지는 `python scripts/build_overview.py` 로 `examples/` 결과 파일에서 다시 만들 수 있습니다.
+
+[![한눈에 보기: 흐름도 · 평가 · 구조 타임라인 · 인물 관계도 · X자 곡선](docs/overview.png)](docs/overview.png)
 
 ## 어떻게 동작하나
 
@@ -66,9 +73,9 @@ LangChain 같은 프레임워크 없이 Anthropic SDK와 google-genai SDK를 직
 | minimal | 4 / 34 | 1 / 34 | 3회 | 95초 | 268,547 / 28,069 |
 | low | 2 / 34 | 1 / 34 | 1회 | 68초 | 135,033 / 18,014 |
 | high | 2 / 34 | 0 / 34 | 1회 | 187초 | 140,865 / 67,485 |
-| high (최종 예시) | 2 / 34 | 1 / 34 | 2회 | 209초 | 252,275 / 78,168 |
+| high (최종 예시) | 3 / 34 | 1 / 34 | 2회 | 222초 | 254,718 / 80,866 |
 
-"최종 예시"는 `examples/demo_project.json` 을 만든 실행으로, 기존 자료 가져오기(하이브리드 파싱)와 X자 성장 곡선 아이디어가 함께 들어갔습니다. 남은 위반 1건은 인물 설계의 LOCK-1(작가가 쓴 제갈량 사회관계 칸을 모델이 바꿈)이며, 코드가 작가 값으로 자동 복원했습니다.
+"최종 예시"는 `examples/demo_project.json` 을 만든 실행으로, 기존 자료 가져오기(하이브리드 파싱)와 X자 성장 곡선 아이디어가 함께 들어갔고 1단계는 작가 지정(2안)입니다. 1단계는 이전 기록의 제안 3개를 재사용해 그 단계의 시간·토큰은 들지 않았습니다. 남은 위반 1건은 인물 설계의 LOCK-1(작가가 쓴 방통·제갈량의 나이·컨셉 한줄·사회관계 칸을 모델이 바꿈)이며, 코드가 작가 값으로 자동 복원했습니다.
 
 ### 가상 아이디어 4개 (high)
 | 작품 | 첫 제안 위반 / 검사 수 | 최종 위반 / 검사 수 | 재제안 | 본문 생성 위반(NO-PROSE) |
@@ -93,6 +100,12 @@ uvicorn app.main:app --port 8000
 # 전체 단계 자동 실행 (자료 폴더 → 예시 결과 기록)
 PLANNER_PROVIDER=gemini PLANNER_GEMINI_MODEL=gemini-3.5-flash-lite PLANNER_GEMINI_THINKING=high \
 python scripts/run_pipeline.py --folder "자료폴더" --title "가제" --genre "장르" --episodes 300 --record
+
+# 작가 선택 지정 (1단계는 2안). 이전 기록의 1단계 제안을 그대로 다시 쓰려면 --reuse-from 을 함께
+python scripts/run_pipeline.py --folder "자료폴더" ... --record --pick 1=2 \n  --reuse-from examples/demo_auto_pick.json --reuse-stages 1
+
+# 한눈에 보기 페이지 다시 만들기 (docs/overview.html)
+python scripts/build_overview.py
 
 # 평가 (가상 아이디어 4개)
 python scripts/run_pipeline.py --ideas examples/ideas.json --out examples/eval_ideas.json
