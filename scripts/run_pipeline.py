@@ -40,10 +40,11 @@ def fail_rate(reports: list[list[dict]]) -> tuple[int, int]:
 
 
 def run(store: Store, settings: dict, folder: Path | None, record: bool,
-        picks: dict[int, int] | None = None, reused: dict[int, dict] | None = None, vs: bool = False) -> dict:
+        picks: dict[int, int] | None = None, reused: dict[int, dict] | None = None, vs: bool = False,
+        import_only: bool = False) -> dict:
     picks, reused = picks or {}, reused or {}
     pid = store.create(settings)
-    stats = {"title": settings["title"], "stages": {}, "vs": vs}
+    stats = {"id": pid, "title": settings["title"], "stages": {}, "vs": vs}
     t0 = time.time()
     if folder:
         imp = import_folder(folder)
@@ -54,6 +55,8 @@ def run(store: Store, settings: dict, folder: Path | None, record: bool,
             (ROOT / "examples" / "mock").mkdir(parents=True, exist_ok=True)
             (ROOT / "examples" / "mock" / "import.json").write_text(imp.model_dump_json(indent=1), encoding="utf-8")
         print(f"[0] 가져오기: 캐릭터 {len(imp.characters)}명, 설정 {len(imp.facts)}개", flush=True)
+    if import_only:  # 1단계부터는 웹 화면에서 작가가 직접 고른다
+        return stats
 
     pending = {}
     for stage in STAGES:
@@ -110,6 +113,9 @@ def main() -> None:
                     help="작가가 꼭 지키고 싶은 설정 (작품 설정의 must_keep). 여러 번 쓸 수 있음")
     ap.add_argument("--vs", action="store_true",
                     help="Verbalized Sampling: 1·2단계에서 후보 5개를 확률과 함께 받아, 규칙을 통과한 꼬리 쪽 3안을 고른다")
+    ap.add_argument("--import-only", action="store_true",
+                    help="자료 가져오기(0단계)만 하고 멈춤. 웹 화면의 '작품 고르기'에서 이어서 진행 (--web 포함)")
+    ap.add_argument("--web", action="store_true", help="웹 데모와 같은 DB(data/planner.db)에 저장해 웹에서 열 수 있게")
     ap.add_argument("--reuse-from", type=Path, help="이전 기록(demo_project.json 형식)에서 제안을 가져옴")
     ap.add_argument("--reuse-stages", default="", help="--reuse-from 에서 가져올 단계 (예: 1 또는 1,2)")
     args = ap.parse_args()
@@ -119,7 +125,7 @@ def main() -> None:
         prev = json.loads(args.reuse_from.read_text(encoding="utf-8"))["pending"]
         reused = {int(s): prev[s.strip()] for s in args.reuse_stages.split(",") if s.strip()}
 
-    store = Store(ROOT / "data" / "pipeline.db")
+    store = Store() if (args.web or args.import_only) else Store(ROOT / "data" / "pipeline.db")
     results = []
     if args.ideas:
         for idea in json.loads(args.ideas.read_text(encoding="utf-8")):
@@ -128,7 +134,11 @@ def main() -> None:
     else:
         settings = {"title": args.title, "genre": args.genre, "platform": "네이버 시리즈",
                     "target_episodes": args.episodes, "idea": args.idea or "작가 자료 참고", "must_keep": args.must_keep, "avoid": []}
-        results.append(run(store, settings, args.folder, args.record, picks, reused, vs=args.vs))
+        if args.import_only and not args.folder:
+            raise SystemExit("--import-only 에는 --folder 가 필요합니다")
+        results.append(run(store, settings, args.folder, args.record, picks, reused, vs=args.vs, import_only=args.import_only))
+        if args.web or args.import_only:
+            print(f"웹 화면(uvicorn app.main:app)의 '작품 고르기'에서 「{args.title}」을 열면 이어서 진행할 수 있습니다.", flush=True)
     args.out.write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps(results, ensure_ascii=False, indent=1))
 

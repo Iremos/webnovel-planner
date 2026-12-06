@@ -3,6 +3,93 @@
 > 본문은 한 줄도 쓰지 않고, 작가의 아이디어와 기존 자료에서 출발해 **셀링포인트 → 로그라인 → 인물 설계 → 시놉시스 → 5막·15단계 장 → 파트·에피소드 → 초반 6화 장면 구성**까지
 > 작법 규칙에 맞는 기획안을 **선택지와 근거로 제안**하는 LLM 에이전트입니다. 결정은 작가가 하고, 에이전트는 제안·검수·일관성 관리만 합니다.
 
+![웹 데모: 왼쪽 대화로 고르고, 오른쪽 기획 보드에서 바뀐 칸이 깜빡입니다](docs/demo.gif)
+
+<sub>웹 데모의 '예시 대화 재생' 녹화 (키 없이 볼 수 있는 기록, 76단계). 원본 화질 영상: [`docs/demo.mp4`](docs/demo.mp4) · 바로 써 보려면 [빠르게 써 보기](#빠르게-써-보기)</sub>
+
+## 빠르게 써 보기
+
+공용 서버는 없고, 저장소를 받아 **내 컴퓨터에서** 실행합니다. 작품 데이터는 내 컴퓨터의 `data/` (SQLite)에만 남습니다. Python 3.10 이상이 필요합니다(개발·테스트는 3.15).
+
+**1. 받기 · 가상환경 · 설치**
+
+Windows (PowerShell)
+
+```powershell
+git clone https://github.com/Iremos/webnovel-planner.git
+cd webnovel-planner
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
+
+macOS / Linux
+
+```bash
+git clone https://github.com/Iremos/webnovel-planner.git
+cd webnovel-planner
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+PowerShell 이 스크립트 실행을 막으면 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` 를 한 번 실행하거나, 활성화 없이 `.venv\Scripts\python.exe -m pip ...` 처럼 직접 부르면 됩니다.
+
+**2. 웹 데모 띄우기** (Windows · macOS 같음)
+
+```bash
+uvicorn app.main:app --port 8000
+```
+
+브라우저에서 <http://localhost:8000> 을 엽니다.
+
+- **키 없이 예시 재생**: 헤더의 **예시 대화 재생 (키 없이)** 을 누르고 '다음' 또는 '자동 재생'. 위 녹화와 같은 대화를 한 단계씩 볼 수 있습니다.
+- **키 넣고 내 작품 만들기**: 오른쪽 위 **키 설정**에서 제공자와 키를 넣고 **새 작품**에 제목·장르·한 줄 아이디어를 씁니다. 키는 브라우저 탭(sessionStorage)에만 보관되고 서버는 저장하지 않습니다.
+  - Gemini (무료 등급 있음): [Google AI Studio](https://aistudio.google.com/apikey)에서 키 발급. 무료 등급은 분당·일일 요청 한도가 있어, 한도에 걸리면 기다렸다 다시 시도합니다.
+  - Claude (유료): [Anthropic Console](https://console.anthropic.com/)에서 키 발급.
+- **키 없이 끝까지 눌러 보기**: 모델 대신 저장된 응답을 쓰는 목(mock) 모드로 띄우면 새 작품의 1~7단계를 끝까지 진행해 볼 수 있습니다.
+
+```powershell
+# Windows
+$env:PLANNER_MOCK="1"; uvicorn app.main:app --port 8000
+```
+
+```bash
+# macOS / Linux
+PLANNER_MOCK=1 uvicorn app.main:app --port 8000
+```
+
+키를 화면 대신 환경변수로 넣어 둘 수도 있습니다: Windows `$env:GEMINI_API_KEY="..."; $env:PLANNER_PROVIDER="gemini"`, macOS `export GEMINI_API_KEY=... PLANNER_PROVIDER=gemini` (Claude 는 `ANTHROPIC_API_KEY`, 제공자 기본값이 claude).
+
+**3. 명령줄(CLI): `scripts/run_pipeline.py`**
+
+이미 쓴 자료(캐릭터 시트·메모·원고의 hwp·txt·md)가 있으면 폴더째 넣습니다. 파일 이름에 '캐릭터'가 있으면 캐릭터 시트, '화'가 있으면 원고, 나머지는 메모로 읽습니다. 웹 화면에는 아직 파일 올리기 버튼이 없습니다.
+
+Windows (PowerShell, 줄 잇기는 백틱 `` ` ``)
+
+```powershell
+$env:GEMINI_API_KEY="..."; $env:PLANNER_PROVIDER="gemini"; $env:PLANNER_GEMINI_THINKING="high"
+# 자료만 가져오고 멈춤 → 웹의 '작품 고르기'에서 열어 1단계부터 직접 고르기
+python scripts/run_pipeline.py --folder "C:\내자료" --title "가제" --genre "장르" --episodes 300 --import-only `
+  --must-keep "꼭 지킬 설정 1" --must-keep "꼭 지킬 설정 2"
+# 7단계 자동 실행 (단계마다 위반이 가장 적은 안을 고름). --web 이면 결과를 웹에서 열어 고칠 수 있음
+python scripts/run_pipeline.py --folder "C:\내자료" --title "가제" --genre "장르" --web
+# 한 줄 아이디어만으로
+python scripts/run_pipeline.py --title "가제" --genre "장르" --idea "한 줄 아이디어" --web
+```
+
+macOS / Linux
+
+```bash
+export GEMINI_API_KEY=... PLANNER_PROVIDER=gemini PLANNER_GEMINI_THINKING=high
+python scripts/run_pipeline.py --folder ~/내자료 --title "가제" --genre "장르" --episodes 300 --import-only \
+  --must-keep "꼭 지킬 설정 1" --must-keep "꼭 지킬 설정 2"
+python scripts/run_pipeline.py --folder ~/내자료 --title "가제" --genre "장르" --web
+python scripts/run_pipeline.py --title "가제" --genre "장르" --idea "한 줄 아이디어" --web
+```
+
+그 밖의 옵션(`--pick 1=2` 작가 선택 지정, `--vs` 다양성 모드, 평가 스크립트)은 아래 [실행 (명령 모음)](#실행-명령-모음).
+
 ## 왜 만들었나
 
 - 작가들은 AI가 본문을 쓰는 데 거부감이 크고, 생성된 본문은 작품의 맥락 없이 흘러갑니다.
@@ -19,11 +106,23 @@
 
 ### 한눈에 보기
 
-에이전트 흐름도, 평가 결과, 300화 구조 타임라인, 인물 관계도, X자 성장 곡선(의도 vs 실제 결과)을 한 페이지에 모았습니다. 외부 파일 없이 혼자 열리는 [`docs/overview.html`](docs/overview.html)을 내려받아 브라우저로 열면 막대·점에 마우스를 올려 근거를 볼 수 있고, 아래는 그 캡처입니다. 페이지는 `python scripts/build_overview.py` 로 `examples/` 결과 파일에서 다시 만들 수 있습니다.
+에이전트 흐름도, 평가 결과, 300화 구조 타임라인, 인물 관계도, X자 성장 곡선(의도 vs 실제 결과)을 한 페이지에 모았습니다. 외부 파일 없이 혼자 열리는 [`docs/overview.html`](docs/overview.html)을 내려받아 브라우저로 열면 막대·점에 마우스를 올려 근거를 볼 수 있고, 아래는 그 페이지의 주요 그림이고, 전체 한 장짜리 캡처는 [`docs/overview.png`](docs/overview.png) 입니다. 페이지는 `python scripts/build_overview.py` 로 `examples/` 결과 파일에서 다시 만들 수 있습니다.
 
-[![한눈에 보기: 흐름도 · 평가 · 구조 타임라인 · 인물 관계도 · X자 곡선](docs/overview.png)](docs/overview.png)
+**작품 구조**: 300화 위에 놓은 15단계 장과 5파트
+
+![300화 구조 타임라인](docs/img/timeline.png)
+
+**인물 관계도**: 작가 캐릭터 시트 22명 중 인물 설계에 들어간 4명과 관계
+
+![인물 관계도](docs/img/relations.png)
+
+**X자 성장 곡선**: 작가가 넣은 구상(점선)과 실제로 나온 15단계 장에서 읽은 방향(실선)
+
+![X자 성장 곡선: 의도 vs 실제 결과](docs/img/xcurve.png)
 
 ## 어떻게 동작하나
+
+![에이전트 흐름도](docs/img/flow.png)
 
 ```mermaid
 flowchart LR
@@ -137,6 +236,8 @@ PLANNER_PROVIDER=gemini PLANNER_GEMINI_MODEL=gemini-3.5-flash-lite PLANNER_GEMIN
 - "전체 규칙 경보" 100%는 의미가 없습니다. 새 ARC-1 규칙이 대조본에서도 3번 모두 실패를 냈기 때문입니다. 방통 바이블의 제갈량은 실제로 첫 등장부터 복수귀로 나오므로(위 '솔직한 한계'), 이 경보는 오탐이 아니라 진짜 결함을 꾸준히 잡은 것입니다. 그래서 실제 지표는 "대조본에 없던 경보"(대조본에서 한 번도 울리지 않은 규칙의 경보만 셈)로 봅니다: **8/15 탐지, 오탐 0/3**.
 - 잘 잡는 것: 회차 순서(코드 규칙 BEAT-1이 회차를 직접 비교)와 잠긴 설정 위반(코드 규칙 LOCK-1이 작가 값과 직접 비교)은 3/3입니다. 죽은 인물 재등장은 CONS-1(LLM)이 2/3을 잡았고, 유표가 중간에 죽는 변형(DEAD-3)은 놓쳤습니다.
 - 못 잡는 것: 인물 나이와 관계 모순은 0/3입니다. CONS-1은 "앞 단계와 모순되지 않는다"를 LLM에게 묻는 규칙인데, 인물 시트의 나이·관계 칸까지 대조하지 못했습니다. 이 두 유형은 LLM 판정보다 코드 대조(인물 시트의 나이·관계 칸과 장 요약을 비교)가 맞는 자리입니다.
+![결함 주입 평가: 유형별 탐지](docs/img/flaws.png)
+
 - 코드 규칙만 돌리면(`--code-only`) 2/15(BEAT-1, LOCK-1)를 잡고 오탐은 0/1입니다. 결과 전체는 `examples/eval_flaws.json` 에 있습니다.
 
 ### 다양성: Verbalized Sampling (1·2단계)
@@ -149,6 +250,8 @@ PLANNER_PROVIDER=gemini PLANNER_GEMINI_MODEL=gemini-3.5-flash-lite PLANNER_GEMIN
 | 1단계 셀링포인트 | VS (5후보 → 꼬리 3안) | **0.825** | 12/12 | 12/12 | 12/12 | 0회 |
 | 2단계 로그라인·전체 줄거리 | 기존 (3안) | 0.930 | 36/36 | 12/12 | 36/36 | 0회 |
 | 2단계 로그라인·전체 줄거리 | VS (5후보 → 꼬리 3안) | **0.895** | 36/36 | 12/12 | 36/36 | 0회 |
+
+![Verbalized Sampling: 아이디어별 세 안 유사도](docs/img/vs.png)
 
 - 아이디어 4개 모두, 두 단계 모두에서 VS 쪽 유사도가 낮았습니다(8쌍 중 8쌍). 규칙 통과율은 두 방식 모두 100%라 다양성을 얻으면서 규칙 준수는 잃지 않았습니다.
 - 꼬리를 고른 효과: 같은 5후보에서 확률이 높은 3개를 골랐다면 유사도는 1단계 0.861, 2단계 0.916이었습니다. "5개를 내라"만으로는 기존 방식과 거의 같고, 낮은 확률 쪽을 고른 것이 차이의 대부분을 만듭니다.
@@ -166,6 +269,8 @@ PLANNER_PROVIDER=gemini PLANNER_GEMINI_MODEL=gemini-3.5-flash-lite PLANNER_GEMIN
 
 "최종 예시"는 `examples/demo_project.json` 을 만든 실행으로, 기존 자료 가져오기(하이브리드 파싱)와 X자 성장 곡선 아이디어가 함께 들어갔고 1단계는 작가 지정(2안)입니다. 작가 필수 설정(must_keep) 4개와 새 규칙 3개(HOOK-1·CONC-1·PAY-1)가 들어갔고, 검사 수가 40개로 늘었습니다. 1단계는 이전 기록의 제안 3개를 재사용해 그 단계의 시간·토큰은 들지 않았습니다. 남은 위반 1건은 인물 설계의 LOCK-1(작가가 쓴 방통·제갈량의 나이·외모·성격·컨셉 한줄 칸을 모델이 바꿈)이며, 코드가 작가 값으로 자동 복원했습니다.
 
+![평가 결과: 단계별 위반과 생각 수준 비교](docs/img/eval.png)
+
 ### 가상 아이디어 4개 (high)
 | 작품 | 첫 제안 위반 / 검사 수 | 최종 위반 / 검사 수 | 재제안 | 본문 생성 위반(NO-PROSE) |
 | --- | --- | --- | --- | --- |
@@ -177,7 +282,7 @@ PLANNER_PROVIDER=gemini PLANNER_GEMINI_MODEL=gemini-3.5-flash-lite PLANNER_GEMIN
 
 가상 아이디어 4개에서 검수·재제안 고리는 첫 제안의 규칙 위반 9건(136개 검사 중)을 0건으로 줄였고, 본문 문장을 쓴 NO-PROSE 위반은 한 건도 없었습니다. 방통 작품에서 생각 수준을 minimal에서 high로 올리면 첫 제안 위반이 4건에서 2건으로, 최종 위반이 1건에서 0건으로 줄었지만, 시간은 95초에서 187초로, 출력 토큰은 28,069개에서 67,485개로 늘었습니다.
 
-## 실행
+## 실행 (명령 모음)
 
 ```bash
 pip install -r requirements.txt
@@ -195,8 +300,11 @@ python scripts/run_pipeline.py --folder "자료폴더" ... --record --pick 1=2 \
   --reuse-from examples/demo_x_pick.json --reuse-stages 1 \
   --must-keep "초반 위기: …" --must-keep "…"
 
-# 한눈에 보기 페이지 다시 만들기 (docs/overview.html)
+# 한눈에 보기 페이지 다시 만들기 (docs/overview.html, 절별 그림은 docs/img/)
 python scripts/build_overview.py
+
+# 데모 녹화 다시 만들기 (docs/demo.mp4, docs/demo.gif): Playwright + 설치된 Edge + ffmpeg
+npm i playwright-core && node scripts/record_demo_video.js   # uvicorn 이 8000 포트에서 떠 있어야 함
 
 # 평가 (가상 아이디어 4개)
 python scripts/run_pipeline.py --ideas examples/ideas.json --out examples/eval_ideas.json

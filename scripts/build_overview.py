@@ -619,6 +619,52 @@ def section_e(fl) -> str:
 </section>"""
 
 
+def section_f(vs) -> str:
+    """Verbalized Sampling: 아이디어 × 단계마다 세 안의 평균 코사인 유사도(낮을수록 다양)를 점으로 비교."""
+    runs = vs["runs"]
+    titles = list(dict.fromkeys(r["title"] for r in runs))
+    get = lambda t, m, s: next(r for r in runs if r["title"] == t and r["mode"] == m)["stages"].get(str(s)) or \
+        next(r for r in runs if r["title"] == t and r["mode"] == m)["stages"].get(s)
+    rows = []
+    for s, sname in ((1, "1단계"), (2, "2단계")):
+        for t in titles:
+            b, v = get(t, "base", s), get(t, "vs", s)
+            rows.append((f"{sname} · {t}", b["similarity"], v["pool"]["similarity_top3"], v["similarity"]))
+    S = [("기존 3안", "--s1"), ("VS 5후보 중 확률 높은 3안", "--s2"), ("VS 꼬리 3안 (실제로 보여 줌)", "--s3")]
+    lo, hi = 0.80, 0.96
+    W, LW, top, rh, bottom = 640, 200, 8, 26, 46
+    H = top + rh * len(rows) + bottom
+    x = lambda val: LW + (W - LW - 30) * (val - lo) / (hi - lo)
+    o = [f'<svg class="chart" viewBox="0 0 {W} {H}" width="100%" style="max-width:{W}px" role="img" aria-labelledby="f1">']
+    for k in range(9):
+        tv = lo + 0.02 * k
+        o.append(f'<line class="grid" x1="{x(tv):.1f}" x2="{x(tv):.1f}" y1="{top}" y2="{H - bottom}"/>'
+                 f'<text class="tick" x="{x(tv):.1f}" y="{H - bottom + 16}" text-anchor="middle">{tv:.2f}</text>')
+    for i, (name, *vals) in enumerate(rows):
+        cy = top + i * rh + rh / 2
+        if i == len(titles):
+            o.append(f'<line class="axis" x1="0" x2="{W}" y1="{cy - rh / 2:.1f}" y2="{cy - rh / 2:.1f}"/>')
+        o.append(f'<text class="rowlabel" x="{LW - 10}" y="{cy + 4:.1f}" text-anchor="end">{e(name)}</text>')
+        o.append(f'<line x1="{x(min(vals)):.1f}" x2="{x(max(vals)):.1f}" y1="{cy:.1f}" y2="{cy:.1f}" stroke="var(--axis)" stroke-width="2"/>')
+        for (sn, var), val in zip(S, vals):
+            o.append(f'<g class="hit"><title>{e(name)} · {e(sn)}: {val:.3f}</title><circle cx="{x(val):.1f}" cy="{cy:.1f}" r="6" '
+                     f'fill="var({var})" stroke="var(--surface)" stroke-width="2"/></g>')
+    o.append(f'<text class="tick" x="{W - 30}" y="{H - 2}" text-anchor="end">세 안 평균 코사인 유사도 → 높을수록 비슷함</text></svg>')
+    avg = lambda s, j: sum(r[j] for r in rows if r[0].startswith(f"{s}단계")) / len(titles)
+    tiles = "".join(f'<div class="tile"><div class="tv">{avg(s, 1):.3f} → {avg(s, 3):.3f}</div><div class="tl">{s}단계 세 안 유사도 '
+                    f'(기존 → VS) · 확률 높은 3안이었다면 {avg(s, 2):.3f}</div></div>' for s in (1, 2))
+    tiles += '<div class="tile"><div class="tv">100%</div><div class="tl">규칙 통과율 · 기존과 VS 모두 (재제안 0회)</div></div>'
+    return f"""
+<section id="f"><h2><span class="tag">F</span> 다양성: Verbalized Sampling (1·2단계)</h2>
+<p class="idea">VS를 켜면 모델이 후보 5개와 각 확률을 말로 내고, 규칙을 통과한 후보 중 확률이 낮은 꼬리 3안을 작가에게 보여 줍니다.
+가상 아이디어 4개 × 기존/VS. 유사도는 {e(vs["summary"].get("embed_model", ""))} 임베딩의 세 안 평균 코사인 유사도입니다.</p>
+<div class="tiles">{tiles}</div>
+<div class="card"><h3 id="f1">아이디어별 세 안 유사도 (왼쪽일수록 다양)</h3>{legend(S)}{o and "".join(o)}
+<p class="note">8쌍 모두 VS 꼬리 3안(초록)이 기존(파랑)보다 왼쪽입니다. 같은 5후보에서 확률 높은 3안(주황)을 고르면 기존과 거의 같아, 차이는 꼬리를 고른 데서 나옵니다.</p>
+{table(["아이디어 · 단계", "기존", "VS 확률 높은 3안", "VS 꼬리 3안"], [[r[0], f"{r[1]:.3f}", f"{r[2]:.3f}", f"{r[3]:.3f}"] for r in rows])}</div>
+</section>"""
+
+
 # ---------------------------------------------------------------- 페이지
 
 CSS = """
@@ -679,6 +725,7 @@ def main() -> None:
     if runs:
         runs.append(("이번", "demo_project.json", demo))
     flaws = load("eval_flaws.json") if (EX / "eval_flaws.json").exists() else None
+    vs = load("eval_vs.json") if (EX / "eval_vs.json").exists() else None
     title = bible["settings"]["title"]
     html = f"""<!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -686,9 +733,10 @@ def main() -> None:
 <body><div class="wrap">
 <header><h1>웹소설 기획 초안 에이전트 · 한눈에 보기</h1>
 <p>본문은 쓰지 않고, 작가 자료와 아이디어에서 셀링포인트부터 초반 6화 장면 구성까지 작법 규칙에 맞는 기획안을 제안합니다. 아래 숫자와 문장은 모두 <code>examples/</code> 의 결과 파일에서 그대로 가져왔습니다.</p>
-<nav><a href="#flow">흐름도</a>{'<a href="#e">E 모순 탐지</a>' if flaws else ''}<a href="#a">A 평가</a><a href="#b">B 구조 타임라인</a><a href="#c">C 인물 관계도</a><a href="#d">D X자 곡선</a></nav></header>
+<nav><a href="#flow">흐름도</a>{'<a href="#e">E 모순 탐지</a>' if flaws else ''}{'<a href="#f">F VS 다양성</a>' if vs else ''}<a href="#a">A 평가</a><a href="#b">B 구조 타임라인</a><a href="#c">C 인물 관계도</a><a href="#d">D X자 곡선</a></nav></header>
 <section id="flow"><h2><span class="tag">⟳</span> 에이전트 흐름</h2><div class="card">{flow_svg()}</div></section>
 {section_e(flaws) if flaws else ""}
+{section_f(vs) if vs else ""}
 {section_a(demo, thinking, ideas)}
 {section_b(bible)}
 {section_c(bible)}
